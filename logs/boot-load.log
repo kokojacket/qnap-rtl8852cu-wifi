@@ -1,0 +1,25 @@
+2026-12-03 23:27:16 ---- start (DRYRUN) uptime=4793.03s
+2026-12-03 23:27:16 8852cu already loaded
+2026-12-03 23:27:16 would run: hal_dev_pos --scan_wifi; ifconfig wlan0 up; qsh new_wlan_config; qsh autoconnect
+2026-12-03 23:27:16 done (DRYRUN)
+2026-12-03 23:27:16 ---- start (DRYRUN) uptime=4793.04s
+2026-12-03 23:27:16 would run: insmod /share/CACHEDEV1_DATA/rtl8852cu-build/8852cu.ko rtw_switch_usb_mode=0
+2026-12-03 23:27:16 would run: hal_dev_pos --scan_wifi; ifconfig wlan0 up; qsh new_wlan_config; qsh autoconnect
+2026-12-03 23:27:16 done (DRYRUN)
+2026-12-03 23:27:16 ---- start uptime=4793.05s
+2026-12-03 23:27:16 kernel changed: 5.10.60-qnap #1 SMP Fri Mar 21 01:07:02 CST 2025 -- NOT loading 8852cu. Rebuild/recheck the driver first.
+2026-12-03 23:27:16 ---- start uptime=4793.05s
+2026-12-03 23:27:16 8852cu already loaded
+2026-12-03 23:27:17 new_wlan_config: {"data":null,"error":0}
+2026-12-03 23:27:18 autoconnect: {"data":"ok","error":0}
+2026-12-03 23:27:18 done
+2026-12-03 23:27:35 ---- start uptime=4812.22s
+2026-12-03 23:27:35 8852cu already loaded
+2026-12-03 23:28:31 new_wlan_config: {"data":null,"error":0}
+2026-12-03 23:28:32 autoconnect: {"data":"ok","error":0}
+2026-12-03 23:28:32 done
+2026-12-03 23:41:20 ---- start uptime=238.74s
+2026-12-03 23:41:20 insmod 8852cu ok
+2026-12-03 23:41:23 new_wlan_config: {"data":null,"error":0}
+2026-12-03 23:41:24 autoconnect: {"data":"ok","error":0}
+2026-12-03 23:41:24 done

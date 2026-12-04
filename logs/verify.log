@@ -1,0 +1,7 @@
+8021q.ko: struct module size built=0x000340 nas=0x000340 | .text built=10509 nas=10781
+   vermagic built: 5.10.60-qnap SMP mod_unload  | nas: 5.10.60-qnap SMP mod_unload 
+cfg80211.ko: struct module size built=0x000340 nas=0x000340 | .text built=239674 nas=235686
+   vermagic built: 5.10.60-qnap SMP mod_unload  | nas: 5.10.60-qnap SMP mod_unload 
+exported symbols diff (cfg80211):
+(end diff)
+VERIFY_DONE

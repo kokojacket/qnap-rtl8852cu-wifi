@@ -1,0 +1,92 @@
+== [check] x86_64+X86_PARKER vs QNAP's own TS-X55U config (.config.old)
+differences: 173
+< # CONFIG_ACPI_APEI_ERST_DEBUG is not set
+> # CONFIG_ACPI_HED is not set
+> # CONFIG_CPU_FREQ_DEFAULT_GOV_CONSERVATIVE is not set
+> # CONFIG_CPU_FREQ_DEFAULT_GOV_ONDEMAND is not set
+< # CONFIG_CPU_FREQ_DEFAULT_GOV_USERSPACE is not set
+> # CONFIG_CPU_FREQ_GOV_SCHEDUTIL is not set
+> # CONFIG_CRYPTO_DEV_ZHAOXIN_AES is not set
+> # CONFIG_CRYPTO_DEV_ZHAOXIN_SHA is not set
+< # CONFIG_DEFAULT_SECURITY_APPARMOR is not set
+< # CONFIG_DEFAULT_SECURITY_DAC is not set
+< # CONFIG_I2C_ISMT is not set
+< # CONFIG_IO_URING is not set
+> # CONFIG_IO_STRICT_DEVMEM is not set
+< # CONFIG_KASAN is not set
+< # CONFIG_KCOV is not set
+< # CONFIG_LIBFCOE is not set
+> # CONFIG_PSTORE_BLK is not set
+< # CONFIG_QND_EC_BUZZER_SUPPORT is not set
+> # CONFIG_QND_ETH_AQUANTIA_DISABLE_BUILD_SKB is not set
+> # CONFIG_QND_ETH_BNXT_RE is not set
+== build JASPERLAKE config
+olddefconfig changed: 142 lines
+> # CONFIG_ACPI_APEI_ERST_DEBUG is not set
+< # CONFIG_ACPI_HED is not set
+< # CONFIG_CPU_FREQ_DEFAULT_GOV_CONSERVATIVE is not set
+< # CONFIG_CPU_FREQ_DEFAULT_GOV_ONDEMAND is not set
+> # CONFIG_CPU_FREQ_DEFAULT_GOV_USERSPACE is not set
+< # CONFIG_CPU_FREQ_GOV_SCHEDUTIL is not set
+< # CONFIG_CRYPTO_DEV_ZHAOXIN_AES is not set
+< # CONFIG_CRYPTO_DEV_ZHAOXIN_SHA is not set
+> # CONFIG_DEFAULT_SECURITY_APPARMOR is not set
+> # CONFIG_DEFAULT_SECURITY_DAC is not set
+< # CONFIG_IO_STRICT_DEVMEM is not set
+> # CONFIG_IO_URING is not set
+> # CONFIG_KASAN is not set
+> # CONFIG_KCOV is not set
+< # CONFIG_PSTORE_BLK is not set
+< # CONFIG_QND_ETH_AQUANTIA_DISABLE_BUILD_SKB is not set
+< # CONFIG_QND_ETH_ASIX is not set
+< # CONFIG_QND_ETH_BNXT_RE is not set
+< # CONFIG_QND_ETH_E1000E is not set
+< # CONFIG_QND_ETH_IGB is not set
+== jasper vs parker differences in net/wireless/usb/module areas:
+> # CONFIG_ACPI_APEI_ERST_DEBUG is not set
+> # CONFIG_KASAN is not set
+< # CONFIG_QND_TB_NET_RENAME is not set
+< # CONFIG_QND_WLAN_BACKPORTS is not set
+< # CONFIG_QND_WLAN_MEDIATEK is not set
+< # CONFIG_QND_WLAN_RALINK is not set
+< # CONFIG_QND_WLAN_RTL8712 is not set
+> # CONFIG_TCM_QLA2XXX_DEBUG is not set
+< CONFIG_ACPI_APEI_ERST_DEBUG=n
+> CONFIG_CMDLINE="consoleblank=0 console=ttyS0,115200n8 intel_iommu=on,igfx_off i915.enable_hd_vgaarb=1 iommu=pt i915.disable_power_well=0 i915.enable_rc6=0 i915.enable_guc=2 memmap=2M$0x8000000 ramoops.mem_address=0x8000000 ramoops.mem_size=0x200000 ramoops.console_size=0x100000 usbcore.autosuspend=-1 zswap.enabled=1 zswap.compressor=lz4"
+< CONFIG_QND_ETH_AX_USB_NIC=m
+< CONFIG_QND_ETH_AX_USB_NIC_VERSION="3.3.0"
+< CONFIG_QND_WIRELESS=m
+< CONFIG_QND_WLAN_REALTEK=m
+< CONFIG_QND_WLAN_RTL8188EU=m
+< CONFIG_QND_WLAN_RTL8188EU_VERSION="v4.1.8_9499_20210414"
+< CONFIG_QND_WLAN_RTL8192CU=m
+< CONFIG_QND_WLAN_RTL8192CU_VERSION="Linux_v4.15_20210414"
+< CONFIG_QND_WLAN_RTL8192DU=m
+< CONFIG_QND_WLAN_RTL8192DU_VERSION="20210415"
+< CONFIG_QND_WLAN_RTL8192EU=m
+< CONFIG_QND_WLAN_RTL8192EU_VERSION="v4.4.x_20220315"
+< CONFIG_QND_WLAN_RTL8812AU=m
+< CONFIG_QND_WLAN_RTL8812AU_VERSION="5.6.4.2_20210506"
+< CONFIG_QND_WLAN_RTL8812BU=m
+< CONFIG_QND_WLAN_RTL8812BU_VERSION="WiFi_linux_v5.3.1_27678.20210414"
+< CONFIG_QND_WLAN_RTL8814AU=m
+< CONFIG_QND_WLAN_RTL8814AU_VERSION="5.8.5.1_20210415"
+< CONFIG_QND_WLAN_RTL8852AU=m
+< CONFIG_QND_WLAN_RTL8852AU_VERSION="WiFi_linux_v1.15.0.1-0-g487ee886.20210714"
+# CONFIG_PREEMPT_NONE is not set
+CONFIG_MACH_QNAPTS=y
+CONFIG_SMP=y
+CONFIG_NR_CPUS=32
+CONFIG_MODULE_UNLOAD=y
+# CONFIG_MODVERSIONS is not set
+# CONFIG_MODULE_SIG is not set
+CONFIG_CFG80211=m
+CONFIG_CFG80211_WEXT=y
+CONFIG_MAC80211=m
+kernelrelease: 5.10.60-qnap
+== modules_prepare
+  CC       /build/kernel/linux-5.10/tools/objtool/librbtree.o
+  LD       /build/kernel/linux-5.10/tools/objtool/objtool-in.o
+  LINK     /build/kernel/linux-5.10/tools/objtool/objtool
+  LDS     scripts/module.lds
+PREP_DONE

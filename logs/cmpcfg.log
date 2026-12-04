@@ -1,0 +1,98 @@
+PARKER semantic diffs total: 97  non-compiler: 89
+    CONFIG_AS_TPAUSE mine= y qnap= None
+    CONFIG_CC_HAS_ASM_INLINE mine= y qnap= None
+    CONFIG_CC_HAS_SANCOV_TRACE_PC mine= y qnap= None
+    CONFIG_CC_HAS_WORKING_NOSANITIZE_ADDRESS mine= y qnap= None
+    CONFIG_CC_VERSION_TEXT mine= "gcc (Debian 10.2.1-6) 10.2.1 20210110" qnap= "x86_64-QNAP-linux-gnu-gcc (toolchain config: [gcc-4.9.2 binutils-2.25 glibc-2.21]) 4.9.2"
+ !  CONFIG_CMDLINE mine= "consoleblank=0 console=ttyS0,115200n8 intel_iommu=on,igfx_off iommu=pt memmap=2M$0x8000000 ramoops.mem_address=0x8000000 ramoops.mem_size=0x200000 ramoops.console_size=0x100000 usbcore.autosuspend=-1 zswap.enabled=1 zswap.compressor=lz4" qnap= "console=ttyS0,115200n8 no_console_suspend=1 consoleblank=0 intel_iommu=on,igfx_off iommu=pt pcie_acs_override=downstream noxsaves memmap=2M$0x8000000 ramoops.mem_address=0x8000000 ramoops.mem_size=0x200000 ramoops.console_size=0x100000 pci=noaer pci=nocrs"
+ !  CONFIG_CRYPTO_CRC32 mine= None qnap= m
+ !  CONFIG_DMA_VIRT_OPS mine= None qnap= y
+    CONFIG_GCC_VERSION mine= 100201 qnap= 40902
+ !  CONFIG_I2C_ISMT mine= None qnap= y
+    CONFIG_LD_ORPHAN_WARN mine= y qnap= None
+    CONFIG_LD_VERSION mine= 235020000 qnap= 225000000
+ !  CONFIG_LOGO_LINUX_CLUT224 mine= y qnap= None
+ !  CONFIG_QND_AMI_FLDRV_SUPPORT mine= None qnap= m
+ !  CONFIG_QND_EC_BUZZER_SUPPORT mine= None qnap= y
+ !  CONFIG_QND_ETH_AQUANTIA_AQC111U mine= None qnap= m
+ !  CONFIG_QND_ETH_AQUANTIA_AQC111U_VERSION mine= None qnap= "1.3.3"
+ !  CONFIG_QND_ETH_AQUANTIA_AQN107 mine= None qnap= m
+ !  CONFIG_QND_ETH_AQUANTIA_AQN107_VERSION mine= None qnap= "2.4.10"
+ !  CONFIG_QND_ETH_ASIX mine= None qnap= y
+ !  CONFIG_QND_ETH_AX_USB_NIC mine= None qnap= m
+ !  CONFIG_QND_ETH_AX_USB_NIC_VERSION mine= None qnap= "3.3.0"
+ !  CONFIG_QND_ETH_BNXT_EN mine= None qnap= m
+ !  CONFIG_QND_ETH_BNXT_EN_VERSION mine= None qnap= "1.10.2"
+ !  CONFIG_QND_ETH_BROADCOM mine= None qnap= y
+ !  CONFIG_QND_ETH_I40E mine= None qnap= m
+ !  CONFIG_QND_ETH_I40E_VERSION mine= None qnap= "2.14.13"
+ !  CONFIG_QND_ETH_ICE mine= None qnap= m
+ !  CONFIG_QND_ETH_ICE_VERSION mine= None qnap= "1.2.1"
+ !  CONFIG_QND_ETH_INTEL mine= None qnap= y
+ !  CONFIG_QND_ETH_MELLANOX_MLX mine= None qnap= m
+ !  CONFIG_QND_ETH_MELLANOX_MLX_VERSION mine= None qnap= "5.3"
+ !  CONFIG_QND_ETH_R8125 mine= None qnap= m
+ !  CONFIG_QND_ETH_R8125_VERSION mine= None qnap= "9.011.01"
+ !  CONFIG_QND_ETH_R8152 mine= None qnap= m
+ !  CONFIG_QND_ETH_R8152_VERSION mine= None qnap= "2.14.0"
+ !  CONFIG_QND_ETH_REALTEK mine= None qnap= y
+ !  CONFIG_QND_ETH_TEHUTI mine= None qnap= m
+ !  CONFIG_QND_ETH_TEHUTI_VERSION mine= None qnap= "0.3.6.16.1"
+ !  CONFIG_QND_FBDISK mine= None qnap= m
+ !  CONFIG_QND_FLASHCACHE mine= None qnap= m
+ !  CONFIG_QND_FNOTIFY mine= None qnap= m
+ !  CONFIG_QND_GRAPHICS mine= None qnap= y
+ !  CONFIG_QND_HAILO mine= None qnap= m
+ !  CONFIG_QND_HAILO_VERSION mine= None qnap= "4.18.0"
+ !  CONFIG_QND_HAL mine= None qnap= m
+ !  CONFIG_QND_I2C_IMC mine= None qnap= m
+ !  CONFIG_QND_I2C_MCP mine= None qnap= m
+ !  CONFIG_QND_INTEL_FPGA mine= None qnap= m
+ !  CONFIG_QND_INTEL_V100 mine= None qnap= m
+ !  CONFIG_QND_KSMBD mine= None qnap= y
+ !  CONFIG_QND_MUSTANG mine= None qnap= y
+ !  CONFIG_QND_NVIDIA mine= None qnap= m
+ !  CONFIG_QND_NVIDIA_DRM mine= None qnap= m
+ !  CONFIG_QND_NVIDIA_MODESET mine= None qnap= m
+ !  CONFIG_QND_NVIDIA_UVM mine= None qnap= m
+ !  CONFIG_QND_QAT mine= None qnap= m
+ !  CONFIG_QND_QAT_200XX mine= None qnap= m
+ !  CONFIG_QND_QAT_200XXVF mine= None qnap= m
+ !  CONFIG_QND_QAT_C3XXX mine= None qnap= m
+ !  CONFIG_QND_QAT_C3XXXVF mine= None qnap= m
+ !  CONFIG_QND_QAT_C62X mine= None qnap= m
+ !  CONFIG_QND_QAT_C62XVF mine= None qnap= m
+ !  CONFIG_QND_QAT_ENGINE_VERSION mine= None qnap= "0.6.6"
+ !  CONFIG_QND_QAT_VERSION mine= None qnap= "1.7.L.4.14.0-00031"
+ !  CONFIG_QND_QM2 mine= None qnap= m
+ !  CONFIG_QND_QNAP_LSM mine= None qnap= m
+ !  CONFIG_QND_RTC_RX8900_SUPPORT mine= None qnap= y
+ !  CONFIG_QND_SAS_MPT3 mine= None qnap= m
+ !  CONFIG_QND_SAS_MPT3_VERSION mine= None qnap= "33.00.00.00"
+ !  CONFIG_QND_SAS_MV mine= None qnap= m
+ !  CONFIG_QND_SAS_MV_VERSION mine= None qnap= "6.0.0.1009N"
+ !  CONFIG_QND_UFSD mine= None qnap= m
+ !  CONFIG_QND_UFSD_PKG_NAME mine= None qnap= "x86_64-k5.10"
+ !  CONFIG_QND_WIRELESS mine= None qnap= m
+ !  CONFIG_QND_WLAN_REALTEK mine= None qnap= m
+ !  CONFIG_QND_WLAN_RTL8188EU mine= None qnap= m
+ !  CONFIG_QND_WLAN_RTL8188EU_VERSION mine= None qnap= "v4.1.8_9499_20210414"
+ !  CONFIG_QND_WLAN_RTL8192CU mine= None qnap= m
+ !  CONFIG_QND_WLAN_RTL8192CU_VERSION mine= None qnap= "Linux_v4.15_20210414"
+ !  CONFIG_QND_WLAN_RTL8192DU mine= None qnap= m
+ !  CONFIG_QND_WLAN_RTL8192DU_VERSION mine= None qnap= "20210415"
+ !  CONFIG_QND_WLAN_RTL8192EU mine= None qnap= m
+ !  CONFIG_QND_WLAN_RTL8192EU_VERSION mine= None qnap= "v4.4.x_20220315"
+ !  CONFIG_QND_WLAN_RTL8812AU mine= None qnap= m
+ !  CONFIG_QND_WLAN_RTL8812AU_VERSION mine= None qnap= "5.6.4.2_20210506"
+ !  CONFIG_QND_WLAN_RTL8812BU mine= None qnap= m
+ !  CONFIG_QND_WLAN_RTL8812BU_VERSION mine= None qnap= "WiFi_linux_v5.3.1_27678.20210414"
+ !  CONFIG_QND_WLAN_RTL8814AU mine= None qnap= m
+ !  CONFIG_QND_WLAN_RTL8814AU_VERSION mine= None qnap= "5.8.5.1_20210415"
+ !  CONFIG_QND_WLAN_RTL8852AU mine= None qnap= m
+ !  CONFIG_QND_WLAN_RTL8852AU_VERSION mine= None qnap= "WiFi_linux_v1.15.0.1-0-g487ee886.20210714"
+ !  CONFIG_RTC_DRV_RV8803 mine= None qnap= y
+ !  CONFIG_SERIAL_8250_RUNTIME_UARTS mine= 4 qnap= 5
+ !  CONFIG_VIRTUAL_DISK mine= None qnap= y
+ !  CONFIG_VIRTUAL_DISK_EX mine= None qnap= y
+ !  CONFIG_VIRTUAL_JBOD mine= None qnap= y

@@ -1,0 +1,18 @@
+== cfg80211 imports diff (built vs NAS):
+(end)
+== cfg80211 params: built=[bss_entries_limit cfg80211_disable_40mhz_24ghz ieee80211_regdom ] nas=[bss_entries_limit cfg80211_disable_40mhz_24ghz ieee80211_regdom ]
+== building 8852cu.ko
+Thu Dec  3 15:10:34 UTC 2026
+make ARCH=x86_64 CROSS_COMPILE= -C /build/kernel/linux-5.10 M=/build/src/rtl8852cu-20251113-main  modules
+make[1]: Entering directory '/build/kernel/linux-5.10'
+make[2]: warning: jobserver unavailable: using -j1.  Add '+' to parent make rule.
+(standard_in) 1: illegal character: '
+(standard_in) 1: syntax error
+(standard_in) 1: illegal character: '
+make[2]: warning: jobserver unavailable: using -j1.  Add '+' to parent make rule.
+(standard_in) 1: illegal character: '
+(standard_in) 1: syntax error
+(standard_in) 1: illegal character: '
+make[1]: Leaving directory '/build/kernel/linux-5.10'
+Thu Dec  3 15:13:07 UTC 2026
+-rw-r--r-- 1 root root 9483816 Dec  3 15:13 8852cu.ko
