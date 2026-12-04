@@ -2,6 +2,7 @@
 # Boot-time loader for the hand-built RTL8852CU (0bda:c832) USB Wi-Fi driver.
 # Called from /tmp/config/autorun.sh (config partition /dev/mmcblk0p6).
 # DRYRUN=1 sh load-8852cu.sh   -> only print/log what would be done.
+# sh load-8852cu.sh band-watch -> the 5 GHz watcher (see PREFER_5G); this script starts it itself.
 W=/share/CACHEDEV1_DATA/rtl8852cu-build
 LOG=$W/logs/boot-load.log
 KO=$W/8852cu.ko
@@ -13,6 +14,13 @@ QSH=/usr/local/sbin/qsh
 #   auto = switch if the adapter's port has a USB 3 half (sysfs port/peer), 1 = always try, 0 = never.
 #   The switch is tried at most once per load: if USB 3 fails the adapter comes back as USB 2.
 USB_MODE=auto
+# 5 GHz: if the Wi-Fi network has a 2.4 GHz and a 5 GHz access point under one name, move to 5 GHz
+# each time Wi-Fi connects, and check once more 5 minutes later. 1 = on, 0 = off.
+#   Needed because this driver reports no usable signal strength, so wpa_supplicant picks a band blindly.
+PREFER_5G=1
+WPA_CLI=/usr/local/bin/wpa_cli
+PROC=/proc/net/rtl8852cu/wlan0
+WATCH_PID=/var/run/rtl8852cu-band-watch.pid
 mkdir -p $W/logs
 log() { echo "$(date '+%F %T') $*" >> $LOG; [ -z "$DRYRUN" ] || echo "$*"; }
 adapter_dir() {
@@ -34,6 +42,102 @@ switch_mode() {
     esac
 }
 
+# ---- 5 GHz watcher ------------------------------------------------------------------------------
+now() { cut -d. -f1 /proc/uptime; }
+wpa() { $WPA_CLI -i wlan0 "$@" 2>/dev/null; }
+wpa_val() { wpa status | sed -n "s/^$1=//p"; }
+# Channel of the current link as the driver sees it (wpa_supplicant's freq is always 0 with this driver).
+cur_ch() { sed -n 's/^cur_channel=\([0-9]*\).*/\1/p' $PROC/ap_info 2>/dev/null; }
+# BSSID of a 5 GHz access point with the current network's name, from a fresh scan.
+find_5g() {
+    s=$(wpa_val ssid); [ -n "$s" ] || return 1
+    i=0
+    while [ $i -lt 3 ]; do
+        i=$((i + 1))
+        wpa scan > /dev/null; sleep 10
+        b=$(wpa scan_results | awk -F'\t' -v s="$s" 'NR > 1 && $5 == s && $2 > 4900 && $2 < 5900 {print $1; exit}')
+        [ -n "$b" ] && { echo $b; return 0; }
+    done
+    return 1
+}
+# Reassociate to access point $1. Returns 0 once connected on 5 GHz; otherwise lets wpa_supplicant
+# pick again. The BSSID is only pinned for the move, so later reconnects can still use either band.
+move_5g() {
+    id=$(wpa_val id); [ -n "$id" ] || return 1
+    wpa bssid $id $1 > /dev/null
+    wpa reassociate > /dev/null
+    r=1; n=0
+    while [ $n -lt 15 ]; do
+        sleep 2; n=$((n + 1))
+        if [ "$(wpa_val wpa_state)" = COMPLETED ] && [ "$(cur_ch)" -gt 14 ] 2>/dev/null; then r=0; break; fi
+    done
+    wpa bssid $id 00:00:00:00:00:00 > /dev/null
+    [ $r = 0 ] || wpa reassociate > /dev/null
+    return $r
+}
+# On 2.4 GHz: move to a 5 GHz access point with the same name, if there is one. $1 = why we look.
+try_5g() {
+    ch=$(cur_ch)
+    [ "${ch:-0}" -gt 14 ] 2>/dev/null && return 0
+    if [ "$(now)" -lt $hold ]; then
+        log "5G: $1 on 2.4 GHz ch $ch; 5 GHz failed in the last 30 min, not trying now"
+        return 0
+    fi
+    case "$(wpa get_network "$(wpa_val id)" bssid)" in *:*) return 0 ;; esac   # pinned to one AP in its config
+    if ! b=$(find_5g); then log "5G: $1 on 2.4 GHz ch $ch; no 5 GHz access point with this name"; return 0; fi
+    # The scan alone can make wpa_supplicant roam to 5 GHz: let the link settle, then look again.
+    sleep 3; n=0
+    while [ "$(wpa_val wpa_state)" != COMPLETED ] && [ $n -lt 20 ]; do sleep 1; n=$((n + 1)); done
+    if [ "$(cur_ch)" -gt 14 ] 2>/dev/null || move_5g $b; then
+        prev=$(wpa_val bssid); switched=$(now)
+        log "5G: $1 on 2.4 GHz ch $ch; moved to 5 GHz ch $(cur_ch)"
+    else
+        hold=$(($(now) + 1800))
+        log "5G: $1 on 2.4 GHz ch $ch; 5 GHz did not connect, not trying again for 30 min"
+    fi
+}
+band_watch() {
+    echo $$ > $WATCH_PID
+    trap 'wpa bssid "$(wpa_val id)" 00:00:00:00:00:00 > /dev/null; rm -f $WATCH_PID; exit 0' TERM INT
+    prev=""; recheck=0; switched=0; hold=0
+    while :; do
+        sleep 10
+        if [ "$(wpa_val wpa_state)" != COMPLETED ]; then prev=""; continue; fi
+        b=$(wpa_val bssid); t=$(now)
+        if [ "$b" != "$prev" ]; then              # a new connection: boot, reconnect, roam
+            prev=$b
+            ch=$(cur_ch)
+            if [ $switched -gt 0 ] && [ $((t - switched)) -lt 600 ] && [ "${ch:-0}" -le 14 ] 2>/dev/null; then
+                hold=$((t + 1800))                # the 5 GHz link we moved to fell back within 10 min
+                log "5G: 5 GHz link fell back to 2.4 GHz within 10 min, staying on 2.4 GHz"
+            fi
+            switched=0
+            try_5g connected
+            recheck=$(($(now) + 300))
+        elif [ $recheck -gt 0 ] && [ $t -ge $recheck ]; then
+            recheck=0
+            try_5g "5 min later"
+        fi
+    done
+}
+# (Re)start the watcher, so a re-run of this script picks up a changed PREFER_5G.
+start_band_watch() {
+    old=$(cat $WATCH_PID 2>/dev/null)
+    if [ -n "$old" ] && grep -q band-watch /proc/$old/cmdline 2>/dev/null; then
+        kill $old; n=0
+        while [ -d /proc/$old ] && [ $n -lt 20 ]; do sleep 1; n=$((n + 1)); done
+    fi
+    rm -f $WATCH_PID
+    if [ "$PREFER_5G" = 1 ]; then
+        /bin/setsid /bin/sh $W/load-8852cu.sh band-watch < /dev/null > /dev/null 2>&1 &
+        log "5G: watcher started (PREFER_5G=1)"
+    else
+        log "5G: PREFER_5G=$PREFER_5G, watcher not started"
+    fi
+}
+[ "$1" = band-watch ] && { band_watch; exit 0; }
+
+# ---- load ---------------------------------------------------------------------------------------
 log "---- start${DRYRUN:+ (DRYRUN)} uptime=$(cut -d' ' -f1 /proc/uptime)s"
 if [ "$(uname -r)" != "$EXPECT_REL" ] || [ "$(uname -v)" != "$EXPECT_VER" ]; then
     log "kernel changed: $(uname -r) $(uname -v) -- NOT loading 8852cu. Rebuild/recheck the driver first."
@@ -64,6 +168,7 @@ fi
 
 if [ -n "$DRYRUN" ]; then
     log "would run: hal_dev_pos --scan_wifi; ifconfig wlan0 up; qsh new_wlan_config; qsh autoconnect"
+    log "would start the 5 GHz watcher: PREFER_5G=$PREFER_5G"
     log "done (DRYRUN)"; exit 0
 fi
 
@@ -91,4 +196,5 @@ if [ "$(/usr/local/bin/wpa_cli -i wlan0 status 2>/dev/null | sed -n 's/^wpa_stat
 else
     log "autoconnect: $($QSH NetworkService.wlan.sta.autoconnect ifname=wlan0 2>&1)"
 fi
+start_band_watch
 log "done"

@@ -53,6 +53,7 @@ MARK_BEGIN='# >>> qnap-rtl8852cu-wifi >>>'
 MARK_END='# <<< qnap-rtl8852cu-wifi <<<'
 QSH=/usr/local/sbin/qsh
 WPA_CLI=/usr/local/bin/wpa_cli
+WATCH_PID=/var/run/rtl8852cu-band-watch.pid   # the loader's 5 GHz watcher (PREFER_5G)
 DRYRUN=${DRYRUN:-}
 
 die() { echo "ERROR: $*" >&2; echo "RESULT=FAILED"; exit 1; }
@@ -88,6 +89,13 @@ adapter_usb() {
             else echo "${sp}M (USB 2; no USB 3 half found for this port, it stays USB 2)"
             fi ;;
     esac
+}
+watch_pid() { p=$(cat $WATCH_PID 2>/dev/null) && grep -q band-watch "/proc/$p/cmdline" 2>/dev/null && echo "$p"; }
+# band, channel and width of the current Wi-Fi link, from the driver
+wifi_band() {
+    awk -F'[=,() ]+' '/^cur_channel=/ {ch = $2; bw = $5}
+        END {if (ch != "") printf "%s GHz, channel %s, %s\n", (ch > 14 ? "5" : "2.4"), ch, bw}' \
+        /proc/net/rtl8852cu/wlan0/ap_info 2>/dev/null
 }
 platform() { awk -F' = ' '/^Platform =/ {print $2; exit}' /etc/platform.conf 2>/dev/null; }
 defvol() { /sbin/getcfg SHARE_DEF defVolMP -f /etc/config/def_share.info 2>/dev/null; }
@@ -217,18 +225,22 @@ cmd_install() {
     mkdir -p "$dir/logs" || die "cannot create $dir"
     cp "$KO_SRC" "$dir/8852cu.ko" || die "copy failed"
     [ "$(md5sum "$dir/8852cu.ko" | awk '{print $1}')" = "$(awk '{print $1}' "$MD5_FILE")" ] || die "md5 mismatch after copy"
-    # Keep a USB_MODE the user set by hand in an earlier install.
+    # Keep USB_MODE and PREFER_5G if the user set them by hand in an earlier install.
     um=$(sed -n 's/^USB_MODE=//p' "$dir/load-8852cu.sh" 2>/dev/null)
     case "$um" in auto|0|1) ;; *) um="" ;; esac
+    p5=$(sed -n 's/^PREFER_5G=//p' "$dir/load-8852cu.sh" 2>/dev/null)
+    case "$p5" in 0|1) ;; *) p5="" ;; esac
     # Pin the loader to this exact kernel: after a QTS update it refuses to load until checked again.
-    awk -v w="$dir" -v ver="$(uname -v)" -v um="$um" '
+    awk -v w="$dir" -v ver="$(uname -v)" -v um="$um" -v p5="$p5" '
         /^W=/ {print "W=" w; next}
         /^EXPECT_VER=/ {print "EXPECT_VER='\''" ver "'\''"; next}
         /^USB_MODE=/ && um != "" {print "USB_MODE=" um; next}
+        /^PREFER_5G=/ && p5 != "" {print "PREFER_5G=" p5; next}
         {print}' "$LOADER_SRC" > "$dir/load-8852cu.sh.new" || die "cannot write loader"
     sh -n "$dir/load-8852cu.sh.new" || die "generated loader has a syntax error"
     chmod +x "$dir/load-8852cu.sh.new" && mv "$dir/load-8852cu.sh.new" "$dir/load-8852cu.sh" || die "cannot write loader"
     case "$um" in 0|1) echo "USB_MODE=$um (kept from the previous install)" ;; esac
+    case "$p5" in 0) echo "PREFER_5G=0 (kept from the previous install)" ;; esac
 
     echo "LOADING=running $dir/load-8852cu.sh (can take a few minutes if QTS NetworkService is busy)"
     log=$dir/logs/boot-load.log
@@ -378,8 +390,13 @@ cmd_status() {
     [ -n "$um" ] && echo "USB_MODE=$um (set in $dir/load-8852cu.sh: auto, 0 = stay USB 2, 1 = always try USB 3)"
     if registered; then echo "QTS_REGISTERED=yes"; else echo "QTS_REGISTERED=no"; fi
     if [ -x "$WPA_CLI" ] && [ -d /sys/class/net/wlan0 ]; then
-        $WPA_CLI -i wlan0 status 2>/dev/null | grep -E '^(ssid|wpa_state|ip_address)=' | sed 's/^/WIFI_/'
+        ws=$($WPA_CLI -i wlan0 status 2>/dev/null)
+        echo "$ws" | grep -E '^(ssid|wpa_state|ip_address|wifi_generation)=' | sed 's/^/WIFI_/'
+        echo "$ws" | grep -q '^wpa_state=COMPLETED' && echo "WIFI_BAND=$(wifi_band) (QTS may show the protocol as 802.11 b/g/n even on Wi-Fi 6)"
     fi
+    p5=$(sed -n 's/^PREFER_5G=//p' "$dir/load-8852cu.sh" 2>/dev/null)
+    [ -n "$p5" ] && echo "PREFER_5G=$p5 (set in $dir/load-8852cu.sh: 1 = move to 5 GHz when Wi-Fi connects, 0 = off)"
+    if p=$(watch_pid); then echo "BAND_WATCH=running (pid $p)"; else echo "BAND_WATCH=not running"; fi
     echo "AUTORUN_SETTING=$(/sbin/getcfg Misc Autorun -d FALSE 2>/dev/null)"
     if [ -n "${AUTORUN_FILE:-}" ] || is_root; then
         open_autorun ro
@@ -410,6 +427,14 @@ cmd_uninstall() {
     is_root || die "must run as admin (root)"
     [ -n "$dir" ] || dir=$(default_dir)
     ( autoload_disable ) | grep -v '^RESULT='
+    if p=$(watch_pid); then
+        if [ -n "$DRYRUN" ]; then echo "DRYRUN: kill $p (5 GHz watcher)"
+        else
+            kill "$p"; n=0
+            while [ -d "/proc/$p" ] && [ $n -lt 20 ]; do sleep 1; n=$((n + 1)); done
+            echo "BAND_WATCH=stopped"
+        fi
+    fi
     if registered; then
         if [ -n "$DRYRUN" ]; then echo "DRYRUN: $QSH NetworkService.wlan.sta.remove ifname=wlan0"
         else echo "QTS_UNREGISTER=$($QSH NetworkService.wlan.sta.remove ifname=wlan0 2>&1)"; fi

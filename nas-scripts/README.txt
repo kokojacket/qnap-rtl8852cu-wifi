@@ -14,6 +14,8 @@ Auto-load at boot (added 2026-12-03):
   starts load-8852cu.sh in the background once this folder is available. QTS setting Misc/Autorun = TRUE.
   load-8852cu.sh refuses to load if `uname -r`/`uname -v` differ from the kernel it was verified on.
   Log: logs/boot-load.log      Dry run: DRYRUN=1 sh load-8852cu.sh
+  PREFER_5G=1 in load-8852cu.sh: it also starts `load-8852cu.sh band-watch` in the background, which
+  moves Wi-Fi from 2.4 to 5 GHz (same network name) each time it connects and once more 5 min later.
   Disable: mount the partition, delete autorun.sh (or its RTL8852CU block), umount.
 Known issue: each Wi-Fi connect logs a cfg80211 WARNING (sme.c:757, __cfg80211_connect_result);
   non-fatal, the link works (wpa_supplicant COMPLETED), but `iw dev wlan0 link` shows "Not connected".

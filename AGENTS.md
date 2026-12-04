@@ -95,6 +95,8 @@ What `install` changes, so you can tell the user:
 - files in the install dir: `8852cu.ko`, `load-8852cu.sh`, `logs/boot-load.log`
 - the `8852cu` kernel module is loaded (until the next reboot)
 - QTS NetworkService gets a new interface "USB Wi‑Fi" (`/etc/config/nm.conf`)
+- a background process, `load-8852cu.sh band-watch` (the 5 GHz watcher, see below), unless
+  `PREFER_5G=0` in the loader. It stops at reboot and is started again by the loader.
 
 ## Step 4 — load at boot (ask the user first)
 
@@ -121,9 +123,9 @@ partition. Anything else in that file is kept. The block starts the loader in th
 sh install.sh status
 ```
 
-Expect `MODULE_LOADED=yes`, `WLAN0=present`, `QTS_REGISTERED=yes`, and (after Step 4)
-`AUTORUN_HOOK=yes`. After the user connects in the UI, `WIFI_wpa_state=COMPLETED` and an
-`ip_address`. Don't reboot to test unless the user wants to. If they do: the loader runs a few
+Expect `MODULE_LOADED=yes`, `WLAN0=present`, `QTS_REGISTERED=yes`, `BAND_WATCH=running`, and
+(after Step 4) `AUTORUN_HOOK=yes`. After the user connects in the UI, `WIFI_wpa_state=COMPLETED`,
+an `ip_address` and `WIFI_BAND=` (band, channel, width). Don't reboot to test unless the user wants to. If they do: the loader runs a few
 minutes after boot (it waits for QTS NetworkService), and `LAST_LOADER_RUN=` lines in `status`
 show how it went.
 
@@ -134,6 +136,11 @@ show how it went.
   `wpa_supplicant -D wext`.
 - `iw dev wlan0 link` says "Not connected" and `wpa_cli signal_poll` shows nonsense even while
   connected. Use `wpa_cli -i wlan0 status` instead. Signal strength in the QTS UI may be wrong.
+  The QTS UI shows the protocol as "802.11 b/g/n" even on Wi‑Fi 6; `WIFI_BAND=` in `status` is right.
+- On a network whose 2.4 and 5 GHz halves share one name, Wi‑Fi drops for ~2 s shortly after it
+  connects and comes back on 5 GHz. That is the 5 GHz watcher: the driver reports no usable signal
+  strength, so wpa_supplicant picks a band blindly, and the watcher moves it to 5 GHz on each connect
+  and once more 5 minutes later. It logs `5G: …` lines in `<install dir>/logs/boot-load.log`.
 - No 6 GHz networks (kernel 5.10 has no 6 GHz support for this driver).
 - While the driver loads, the adapter drops off USB and comes back a few seconds later (`USB disconnect`,
   then `new SuperSpeed … USB device`). That is the switch from USB 2 to USB 3 mode (`USB_MODE=auto` in
@@ -154,6 +161,9 @@ show how it went.
   ports): with the user's OK set `USB_MODE=0` in `<install dir>/load-8852cu.sh` (re-installs keep
   it), then ask them to shut the NAS down and power it on again, or replug the adapter. A plain reboot
   keeps the adapter in USB 3. Trying another USB port is also worth suggesting.
+- The user wants 2.4 GHz, or 5 GHz is slow or unstable here (the watcher cannot see signal strength):
+  with the user's OK set `PREFER_5G=0` in `<install dir>/load-8852cu.sh` and run
+  `sh install.sh install` again. That stops the watcher at once, and re-installs keep the setting.
 - Adapter visible in QTS but cannot connect: that happens in the QTS UI and the Wi‑Fi router;
   check `wpa_cli -i wlan0 status` and the QTS system log.
 - Wi‑Fi gone after a QTS update: expected. The loader refuses a kernel it was not installed for and

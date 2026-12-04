@@ -63,6 +63,7 @@ for d in /sys/bus/usb/devices/*; do [ -f $d/idVendor ] && echo "$(cat $d/idVendo
 - 控制台 Wi‑Fi 页面显示为“USB Wi‑Fi”，可以直接在页面里选网络、输密码连接，连上后 DHCP 正常拿到 IP。
 - 开机自动加载，并自动连接已保存的网络（实际重启验证过）。
 - 插在 USB 3 口上时自动切换到 USB 3.0 模式（5 Gbps）。这类网卡通电后默认是 USB 2.0 模式（480 Mbps），要驱动加载时主动切换。见下文“USB 3.0 模式”。
+- 2.4G/5G 合并成一个名字的 Wi‑Fi（双频合一），会自动优先连 5 GHz。作者实测 5 GHz、160 MHz、Wi‑Fi 6，协商速率 2402 Mbps。见下文“5 GHz 优先”。
 - 不支持 6GHz（需要 5.15 以上内核，QTS 5.2 是 5.10）。
 
 ## 安装（使用预编译模块）
@@ -230,7 +231,28 @@ $D run --rm -v $W:/build -v /lib/modules:/nasmods:ro rtlbuild/env:1 /build/verif
 - 驱动作者提到，个别网卡在 USB 3.2 Gen 2（10 Gbps）口上不稳定。如果切换后 Wi‑Fi 不稳定，把 `USB_MODE` 改成 `0`，然后关机再开机（或重新插拔网卡）。普通重启不行，网卡会保持 USB 3.0。用 `install.sh` 重新安装时会保留这个设置。
 - 网卡连的是 2.4 GHz 网络时，USB 2.0 本来就不是主要瓶颈；连 5 GHz 才能明显体现 USB 3.0 的好处。
 
+## 5 GHz 优先
+
+路由器把 2.4G 和 5G 合并成一个名字（双频合一）时，手机和电脑一般会自动优先连 5 GHz。这个网卡做不到：驱动报给系统的信号强度是错的（每个网络都在 -150 dBm 左右），QTS 的 `wpa_supplicant` 分不出哪个更好，只能随便挑一个，很可能挑到 2.4 GHz，之后也不会自己换过去。
+
+所以加载脚本会在后台启动一个小程序（`load-8852cu.sh band-watch`），学手机的做法，只在连接时做判断：
+
+- **每次 Wi‑Fi 连上时**（开机、路由器重启、断线重连、在 QTS 里重新连接）：如果连的是 2.4 GHz，而同名网络有 5 GHz，就切过去。切换时 Wi‑Fi 会断开 2 秒左右。
+- **连上 5 分钟后再看一次**：路由器重启时 2.4 GHz 往往比 5 GHz 先起来，这一步会在 5 GHz 起来后切过去。
+- **其余时间什么都不做**：每 10 秒读一次连接状态，不扫描，不影响 Wi‑Fi。
+- **防止来回切**：5 GHz 连不上，或者切过去 10 分钟内又掉回 2.4 GHz，就留在 2.4 GHz，30 分钟内不再尝试。
+- 只处理同名的网络。2.4G 和 5G 用了不同名字的话，直接在 QTS 里选 5G 那个就行。
+
+加载脚本开头的设置 `PREFER_5G`：`1`（默认）开启，`0` 关闭。改完重新运行 `sh install.sh install` 立即生效，以后重装也会保留这个设置。下面两种情况建议关掉：
+
+- 你就想连 2.4 GHz。
+- NAS 离路由器很远，5 GHz 能连上但比 2.4 GHz 还慢。程序拿不到真实信号强度，判断不了这种情况。
+
+看实际频段：`sh install.sh status` 里的 `WIFI_BAND=`（例如 `5 GHz, channel 48, 160MHz`）和 `BAND_WATCH=running`。每次切换都会在 `logs/boot-load.log` 里留一行 `5G:` 开头的记录。
+
 ## 已知问题
+
+- QTS 的 Wi‑Fi 信息窗口会把协议显示成 `802.11 b/g/n`，实际连的是 Wi‑Fi 6（802.11ax）。频段以 `sh install.sh status` 里的 `WIFI_BAND=` 为准。
 
 - 每次连接 Wi‑Fi，内核日志都会出现一条 cfg80211 警告（`net/wireless/sme.c:757`，`__cfg80211_connect_result`）。不会崩溃，连接正常，`wpa_supplicant` 状态是 `COMPLETED`。但 `iw dev wlan0 link` 会显示“Not connected”，`wpa_cli signal_poll` 返回的信号和速率是无效值，控制台显示的信号强度可能不准。原因是这个厂商驱动配上 QTS 用的 `wpa_supplicant -D wext`。
 - 没有 6GHz。
