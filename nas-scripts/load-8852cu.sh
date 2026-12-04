@@ -63,5 +63,10 @@ while :; do
     sleep 5
 done
 log "new_wlan_config: $r"
-log "autoconnect: $($QSH NetworkService.wlan.sta.autoconnect ifname=wlan0 2>&1)"
+# Skip when already connected (re-run by hand): autoconnect would drop Wi-Fi for ~15 s.
+if [ "$(/usr/local/bin/wpa_cli -i wlan0 status 2>/dev/null | sed -n 's/^wpa_state=//p')" = COMPLETED ]; then
+    log "already connected, autoconnect skipped"
+else
+    log "autoconnect: $($QSH NetworkService.wlan.sta.autoconnect ifname=wlan0 2>&1)"
+fi
 log "done"

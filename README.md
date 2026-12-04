@@ -4,11 +4,36 @@
 
 QTS 本身没有带这类芯片的驱动。插上后控制台只会显示“没有可用的 USB/PCIe Wi‑Fi 设备”。
 
-> **English summary.** A hand-built out-of-tree driver ([morrownr/rtl8852cu-20251113](https://github.com/morrownr/rtl8852cu-20251113), Realtek v1.19.22) for QNAP QTS 5.2.x (kernel `5.10.60-qnap`), built against QNAP's GPL kernel source, plus scripts to verify the build, load it at boot, and register `wlan0` with QTS's NetworkService so the adapter shows up in the QTS UI. The prebuilt `module/8852cu.ko` only fits one exact kernel (TS-464C2 / X86_JASPERLAKE, QTS 5.2.4 build 20250321). Other models must rebuild using `build-scripts/`. Use at your own risk.
+> **AI agents:** if a user asked you to install this driver on their NAS, read [AGENTS.md](AGENTS.md) ([raw](https://raw.githubusercontent.com/kokojacket/qnap-rtl8852cu-wifi/main/AGENTS.md)) first and follow it. Never load the module unless `sh install.sh check` allows it.
+
+> **English summary.** A hand-built out-of-tree driver ([morrownr/rtl8852cu-20251113](https://github.com/morrownr/rtl8852cu-20251113), Realtek v1.19.22) for QNAP QTS 5.2.x (kernel `5.10.60-qnap`), built against QNAP's GPL kernel source, plus scripts to verify the build, load it at boot, and register `wlan0` with QTS's NetworkService so the adapter shows up in the QTS UI. The prebuilt `module/8852cu.ko` was verified on one exact kernel (TS-464C2 / X86_JASPERLAKE, QTS 5.2.4 build 20250321); `install.sh check` decides whether it fits yours. Other kernels must rebuild using `build-scripts/`. Use at your own risk.
+
+## 让 AI 帮你安装
+
+如果你在用能执行命令的 AI 工具（Claude Code、Codex 等），并且它能通过 SSH 连到你的 NAS，可以直接把这句话发给它：
+
+```text
+帮我给我的威联通安装这个驱动：https://github.com/kokojacket/qnap-rtl8852cu-wifi
+```
+
+AI 会按 [AGENTS.md](AGENTS.md) 来做：先检查型号、固件、内核和网卡是否匹配，不匹配就停下；匹配才安装、登记到 QTS。设置开机自动加载、重启、卸载这类操作都会先问你。
+
+准备工作：
+
+- 在 QTS 打开 SSH：控制台 → 网络和文件服务 → Telnet/SSH → 允许 SSH 连接。最好给 AI 用的电脑配置好 SSH 密钥登录。
+- **不要把 NAS 密码或 Wi‑Fi 密码发给 AI。** Wi‑Fi 密码最后由你自己在 QTS 的 Wi‑Fi 页面输入。
+- AI 不能直接执行命令也没关系，它会把命令一段段给你，你在 NAS 上执行后把输出贴回去。
 
 ## ⚠️ 先确认你的机器能不能直接用
 
-预编译的 `module/8852cu.ko` **只在下面这台机器上编译和验证过**：
+最简单的办法是在 NAS 上运行 `sh install.sh check`（只读，不改任何东西），看最后一行 `VERDICT=`：
+
+- `COMPATIBLE`：和作者的机器内核完全一致，可以直接安装。
+- `ABI_MATCH`：固件版本不同，但内核版本相同，并且 `cfg80211`、`mac80211`、`usbnet`、`mt76-usb`、`8021q` 这五个系统自带模块和作者机器上的逐字节相同，说明内核配置、网络/无线/USB 相关的头文件都没变。大概率能用，但没在这个版本上实际测过，安装时要加 `--accept-abi-match`。
+- `KERNEL_MISMATCH`：不能用预编译模块，请自己编译（见下文）。
+- 其他结果：没插网卡、不是 root 等，按提示处理。
+
+预编译的 `module/8852cu.ko` **是在下面这台机器上编译和验证的**：
 
 | 项目 | 值 |
 |---|---|
@@ -19,7 +44,7 @@ QTS 本身没有带这类芯片的驱动。插上后控制台只会显示“没�
 | `uname -v` | `#1 SMP Fri Mar 21 01:07:02 CST 2025` |
 | 网卡 | `0bda:c832` |
 
-用 SSH 登录 NAS，检查这几项：
+也可以手动检查这几项：
 
 ```sh
 uname -r; uname -v
@@ -28,7 +53,7 @@ for d in /sys/bus/usb/devices/*; do [ -f $d/idVendor ] && echo "$(cat $d/idVendo
 ```
 
 - **全部一致**：可以直接用预编译模块，按下面的“安装”来做。
-- **任何一项不一致**（其他型号、其他平台、其他固件版本）：**不要加载预编译模块**。加载和内核不匹配的模块可能让 NAS 死机。请按“给其他型号自己编译”重新编译。
+- **任何一项不一致**（其他型号、其他平台、其他固件版本）：先用 `install.sh check` 看是不是 `ABI_MATCH`。不是的话**不要加载预编译模块**。加载和内核不匹配的模块可能让 NAS 死机。请按“给其他型号自己编译”重新编译。
 - **网卡 ID 是 `0bda:1a2b`**：这是网卡刚插上时伪装成的光驱模式，QTS 自带的 udev 规则会自动把它切换成网卡模式，稍等一下再看就会变成 `0bda:c832`。
 - 驱动源码还列了别的设备 ID（见驱动仓库里的 [supported-device-IDs](https://github.com/morrownr/rtl8852cu-20251113/blob/main/supported-device-IDs)），但这里只测过 `0bda:c832`。
 
@@ -41,7 +66,39 @@ for d in /sys/bus/usb/devices/*; do [ -f $d/idVendor ] && echo "$(cat $d/idVendo
 
 ## 安装（使用预编译模块）
 
-以下命令都以 admin 身份在 NAS 上执行。路径以 `/share/CACHEDEV1_DATA/rtl8852cu-build` 为例。如果你的数据卷不叫 `CACHEDEV1_DATA`，请同时修改 `load-8852cu.sh` 里的 `W=` 和 `autorun.sh` 里的 `L=`。
+以下命令都以 admin 身份在 NAS 上执行。
+
+### 用 install.sh（推荐）
+
+```sh
+# 1. 把仓库下载到数据卷（NAS 连不上 GitHub 的话，在电脑上下载 ZIP 再拷过去）
+V=$(/sbin/getcfg SHARE_DEF defVolMP -f /etc/config/def_share.info)
+mkdir -p "$V/rtl8852cu-src" && cd "$V/rtl8852cu-src"
+curl -fsSL https://github.com/kokojacket/qnap-rtl8852cu-wifi/archive/refs/heads/main.tar.gz | tar xzf -
+cd qnap-rtl8852cu-wifi-main
+
+# 2. 检查（只读）
+sh install.sh check
+
+# 3. 安装：复制到 $V/rtl8852cu-wifi/、加载驱动、登记到 QTS
+sh install.sh install            # ABI_MATCH 时用：sh install.sh install --accept-abi-match
+
+# 4. 开机自动加载：往配置分区的 autorun.sh 里加一段带标记的代码，原有内容保留
+sh install.sh autoload enable
+
+# 5. 查看状态
+sh install.sh status
+```
+
+装好后，关掉“网络与虚拟交换机”窗口再打开，进 Wi‑Fi 页面选网络、输密码。
+
+如果 QTS 没开“运行用户自定义启动脚本（autorun.sh）”，第 4 步会报 `AUTORUN_SETTING_OFF`。可以在控制台的硬件设置里打开，或者加 `--allow-autorun-setting` 让脚本打开。
+
+所有会改动系统的命令都可以先加 `DRYRUN=1` 试运行，例如 `DRYRUN=1 sh install.sh autoload enable`。
+
+### 手动安装
+
+路径以 `/share/CACHEDEV1_DATA/rtl8852cu-build` 为例。如果你的数据卷不叫 `CACHEDEV1_DATA`，请同时修改 `load-8852cu.sh` 里的 `W=` 和 `autorun.sh` 里的 `L=`。
 
 1. **放文件**：把本仓库的 `module/8852cu.ko`、`nas-scripts/load-8852cu.sh`、`nas-scripts/autorun.sh` 复制到 `/share/CACHEDEV1_DATA/rtl8852cu-build/`，然后核对 md5：
    ```sh
@@ -72,6 +129,14 @@ for d in /sys/bus/usb/devices/*; do [ -f $d/idVendor ] && echo "$(cat $d/idVendo
 
 ## 卸载
 
+用 install.sh 安装的：
+
+```sh
+sh install.sh uninstall            # 去掉开机钩子和 QTS 里的“USB Wi-Fi”；加 --purge 同时删除安装目录
+```
+
+手动安装的：
+
 ```sh
 # 1. 关闭开机加载（如果 autorun.sh 里还有别的内容，只删本仓库那段）
 mount -t ext2 $(/sbin/hal_app --get_boot_pd port_id=0)6 /tmp/config && rm /tmp/config/autorun.sh; umount /tmp/config
@@ -83,7 +148,9 @@ mount -t ext2 $(/sbin/hal_app --get_boot_pd port_id=0)6 /tmp/config && rm /tmp/c
 
 ## 安全机制
 
-`load-8852cu.sh` 每次加载前都会核对 `uname -r` 和 `uname -v`。**升级 QTS 后内核一变，脚本就拒绝加载**，只在日志里记一条。Wi‑Fi 会暂时消失，但不会因为模块不匹配让 NAS 死机，也不会开机就反复重启。升级后需要按下一节重新编译，再修改脚本里的 `EXPECT_VER`。
+`load-8852cu.sh` 每次加载前都会核对 `uname -r` 和 `uname -v`。**升级 QTS 后内核一变，脚本就拒绝加载**，只在日志里记一条。Wi‑Fi 会暂时消失，但不会因为模块不匹配让 NAS 死机，也不会开机就反复重启。
+
+升级后下载本仓库最新版，重新运行 `sh install.sh check`：结果是 `COMPATIBLE` 或 `ABI_MATCH` 就重新 `install`（`install.sh` 会把加载脚本锁定到当前内核）；结果是 `KERNEL_MISMATCH` 就只能按下一节重新编译，再修改脚本里的 `EXPECT_VER`。
 
 ## 给其他型号自己编译
 
