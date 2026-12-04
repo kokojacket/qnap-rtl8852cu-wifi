@@ -1,7 +1,7 @@
 RTL8852CU (0bda:c832) driver for QTS 5.2.x / kernel 5.10.60-qnap (TS-464C2, X86_JASPERLAKE)
 Driver: morrownr/rtl8852cu-20251113 (Realtek v1.19.22). Built against QNAP GPL kernel source QTS 5.2.3.
 
-Load (as admin):   insmod /share/CACHEDEV1_DATA/rtl8852cu-build/8852cu.ko rtw_switch_usb_mode=0
+Load (as admin):   insmod /share/CACHEDEV1_DATA/rtl8852cu-build/8852cu.ko rtw_switch_usb_mode=0   (1 = switch the adapter to USB 3; load-8852cu.sh decides this automatically, see USB_MODE)
 Unload:            ip link set wlan0 down; rmmod 8852cu
 Scan:              ip link set wlan0 up; /usr/local/bin/iw dev wlan0 scan | grep SSID
 

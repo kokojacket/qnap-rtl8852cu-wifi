@@ -135,6 +135,11 @@ show how it went.
 - `iw dev wlan0 link` says "Not connected" and `wpa_cli signal_poll` shows nonsense even while
   connected. Use `wpa_cli -i wlan0 status` instead. Signal strength in the QTS UI may be wrong.
 - No 6 GHz networks (kernel 5.10 has no 6 GHz support for this driver).
+- While the driver loads, the adapter drops off USB and comes back a few seconds later (`USB disconnect`,
+  then `new SuperSpeed … USB device`). That is the switch from USB 2 to USB 3 mode (`USB_MODE=auto` in
+  the loader). Before the driver is loaded `ADAPTER_USB=480M` is normal: every adapter starts in USB 2
+  after power-up. A plain reboot keeps USB powered, so the adapter usually stays at 5000M and the loader
+  does not switch it again.
 - `dmesg | grep -i oops` matches `ramoops` lines. Those are QTS's crash-log facility, not a crash.
 
 ## Troubleshooting
@@ -145,6 +150,10 @@ show how it went.
   and do not try other module files.
 - `wlan0 did not appear`: check `dmesg | tail -50` for USB or firmware errors; ask the user to
   replug the adapter.
+- Wi‑Fi drops or the adapter disappears after the USB 3 switch (some adapters dislike 10 Gbps
+  ports): with the user's OK set `USB_MODE=0` in `<install dir>/load-8852cu.sh` (re-installs keep
+  it), then ask them to shut the NAS down and power it on again, or replug the adapter. A plain reboot
+  keeps the adapter in USB 3. Trying another USB port is also worth suggesting.
 - Adapter visible in QTS but cannot connect: that happens in the QTS UI and the Wi‑Fi router;
   check `wpa_cli -i wlan0 status` and the QTS system log.
 - Wi‑Fi gone after a QTS update: expected. The loader refuses a kernel it was not installed for and

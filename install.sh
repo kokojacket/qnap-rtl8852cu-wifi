@@ -71,6 +71,24 @@ usb_list() {
         echo "$(cat "$d/idVendor"):$(cat "$d/idProduct") $(cat "$d/product" 2>/dev/null)"
     done
 }
+adapter_dir() {
+    for d in /sys/bus/usb/devices/*; do
+        [ "$(cat "$d/idVendor" 2>/dev/null)" = "$USB_VID" ] && [ "$(cat "$d/idProduct" 2>/dev/null)" = "$USB_PID" ] && { echo "$d"; return 0; }
+    done
+    return 1
+}
+# USB link of the adapter, with a note on what the loader does about it
+adapter_usb() {
+    d=$(adapter_dir) || return 1
+    sp=$(cat "$d/speed" 2>/dev/null)
+    case "$sp" in
+        5000|10000|20000) echo "${sp}M (USB 3)" ;;
+        *)  if module_loaded; then echo "${sp}M (USB 2; driver loaded without switching to USB 3, or USB 3 did not come up)"
+            elif [ -e "$d/port/peer" ]; then echo "${sp}M (USB 2 for now, as every adapter starts; the port has a USB 3 half, so loading switches it to USB 3)"
+            else echo "${sp}M (USB 2; no USB 3 half found for this port, it stays USB 2)"
+            fi ;;
+    esac
+}
 platform() { awk -F' = ' '/^Platform =/ {print $2; exit}' /etc/platform.conf 2>/dev/null; }
 defvol() { /sbin/getcfg SHARE_DEF defVolMP -f /etc/config/def_share.info 2>/dev/null; }
 default_dir() { v=$(defvol); [ -n "$v" ] && echo "$v/rtl8852cu-wifi"; }
@@ -145,6 +163,7 @@ cmd_check() {
 
     if usb_present $USB_PID; then
         echo "ADAPTER=present ($USB_VID:$USB_PID)"
+        echo "ADAPTER_USB=$(adapter_usb)"
     elif usb_present $USB_PID_CDROM; then
         echo "ADAPTER=cdrom_mode ($USB_VID:$USB_PID_CDROM)"; set_verdict ADAPTER_IN_CDROM_MODE
     else
@@ -198,12 +217,18 @@ cmd_install() {
     mkdir -p "$dir/logs" || die "cannot create $dir"
     cp "$KO_SRC" "$dir/8852cu.ko" || die "copy failed"
     [ "$(md5sum "$dir/8852cu.ko" | awk '{print $1}')" = "$(awk '{print $1}' "$MD5_FILE")" ] || die "md5 mismatch after copy"
+    # Keep a USB_MODE the user set by hand in an earlier install.
+    um=$(sed -n 's/^USB_MODE=//p' "$dir/load-8852cu.sh" 2>/dev/null)
+    case "$um" in auto|0|1) ;; *) um="" ;; esac
     # Pin the loader to this exact kernel: after a QTS update it refuses to load until checked again.
-    awk -v w="$dir" -v ver="$(uname -v)" '
+    awk -v w="$dir" -v ver="$(uname -v)" -v um="$um" '
         /^W=/ {print "W=" w; next}
         /^EXPECT_VER=/ {print "EXPECT_VER='\''" ver "'\''"; next}
-        {print}' "$LOADER_SRC" > "$dir/load-8852cu.sh" && chmod +x "$dir/load-8852cu.sh" || die "cannot write loader"
-    sh -n "$dir/load-8852cu.sh" || die "generated loader has a syntax error"
+        /^USB_MODE=/ && um != "" {print "USB_MODE=" um; next}
+        {print}' "$LOADER_SRC" > "$dir/load-8852cu.sh.new" || die "cannot write loader"
+    sh -n "$dir/load-8852cu.sh.new" || die "generated loader has a syntax error"
+    chmod +x "$dir/load-8852cu.sh.new" && mv "$dir/load-8852cu.sh.new" "$dir/load-8852cu.sh" || die "cannot write loader"
+    case "$um" in 0|1) echo "USB_MODE=$um (kept from the previous install)" ;; esac
 
     echo "LOADING=running $dir/load-8852cu.sh (can take a few minutes if QTS NetworkService is busy)"
     log=$dir/logs/boot-load.log
@@ -348,6 +373,9 @@ cmd_status() {
     else
         echo "WLAN0=absent"
     fi
+    if au=$(adapter_usb); then echo "ADAPTER_USB=$au"; else echo "ADAPTER_USB=adapter not plugged in"; fi
+    um=$(sed -n 's/^USB_MODE=//p' "$dir/load-8852cu.sh" 2>/dev/null)
+    [ -n "$um" ] && echo "USB_MODE=$um (set in $dir/load-8852cu.sh: auto, 0 = stay USB 2, 1 = always try USB 3)"
     if registered; then echo "QTS_REGISTERED=yes"; else echo "QTS_REGISTERED=no"; fi
     if [ -x "$WPA_CLI" ] && [ -d /sys/class/net/wlan0 ]; then
         $WPA_CLI -i wlan0 status 2>/dev/null | grep -E '^(ssid|wpa_state|ip_address)=' | sed 's/^/WIFI_/'

@@ -62,6 +62,7 @@ for d in /sys/bus/usb/devices/*; do [ -f $d/idVendor ] && echo "$(cat $d/idVendo
 - 驱动加载后生成 `wlan0`，能扫描 2.4G/5G 网络。
 - 控制台 Wi‑Fi 页面显示为“USB Wi‑Fi”，可以直接在页面里选网络、输密码连接，连上后 DHCP 正常拿到 IP。
 - 开机自动加载，并自动连接已保存的网络（实际重启验证过）。
+- 插在 USB 3 口上时自动切换到 USB 3.0 模式（5 Gbps）。这类网卡通电后默认是 USB 2.0 模式（480 Mbps），要驱动加载时主动切换。见下文“USB 3.0 模式”。
 - 不支持 6GHz（需要 5.15 以上内核，QTS 5.2 是 5.10）。
 
 ## 安装（使用预编译模块）
@@ -210,6 +211,24 @@ $D run --rm -v $W:/build -v /lib/modules:/nasmods:ro rtlbuild/env:1 /build/verif
   ```
   登记后 `/etc/config/nm.conf` 里会多出一个 `device_type = wlan` 的接口。
 - **为什么不用完全相同的编译器也能加载**：这个内核没开 `CONFIG_MODVERSIONS` 和模块签名，vermagic 只有 `5.10.60-qnap SMP mod_unload`。只要配置和头文件一致，结构体布局就一致。编译器从 gcc 4.9 换成 gcc 10 只会影响生成的代码，不影响布局。正因为没有版本校验，内核不会替你拦下不匹配的模块，所以加载前一定要做第 5 步的对比验证。
+
+## USB 3.0 模式
+
+加载脚本 `load-8852cu.sh` 开头有一个设置 `USB_MODE`：
+
+| 值 | 效果 |
+|---|---|
+| `auto`（默认） | 网卡所在的口有 USB 3 线路（系统里能查到这个口对应的 USB 3 端口）就切换，否则保持 USB 2.0 |
+| `1` | 不管检测结果，都试着切换一次 |
+| `0` | 不切换，一直用 USB 2.0 |
+
+- 切换发生在加载驱动的那一刻：网卡会从 USB 上断开，几秒后以 USB 3.0 重新连上。内核日志里先是 `USB disconnect`，然后是 `new SuperSpeed … USB device`。
+- 每次加载最多切换一次。如果 USB 3.0 没连上，网卡会以 USB 2.0 回来，不会反复切换。
+- 加载后热插拔网卡，网卡会以 USB 2.0 工作，重启后恢复。
+- 普通重启时 USB 口不断电，网卡会保持 USB 3.0，开机加载时就不用再切换。只有断电后开机或重新插拔，网卡才从 USB 2.0 开始。
+- 用 `sh install.sh status` 的 `ADAPTER_USB=` 可以看到当前速度。
+- 驱动作者提到，个别网卡在 USB 3.2 Gen 2（10 Gbps）口上不稳定。如果切换后 Wi‑Fi 不稳定，把 `USB_MODE` 改成 `0`，然后关机再开机（或重新插拔网卡）。普通重启不行，网卡会保持 USB 3.0。用 `install.sh` 重新安装时会保留这个设置。
+- 网卡连的是 2.4 GHz 网络时，USB 2.0 本来就不是主要瓶颈；连 5 GHz 才能明显体现 USB 3.0 的好处。
 
 ## 已知问题
 
