@@ -5,11 +5,16 @@
 # Run ON THE NAS, as admin, from the repository root:   sh install.sh <command> [options]
 #
 #   check        Compatibility report, read-only. KEY=VALUE lines, last line VERDICT=<...>.
-#                Exit 0 = COMPATIBLE, 2 = ABI_MATCH, 1 = anything else.
-#   install [--dir DIR] [--accept-abi-match]
+#                Exit 0 = COMPATIBLE, 2 = ABI_MATCH (ABI_EVIDENCE= says why), 1 = anything else.
+#   install [--dir DIR] [--accept-abi-match] [--accept-checked-builds]
 #                Copy module + loader to DIR (default: <default volume>/rtl8852cu-wifi), load the
 #                driver, register wlan0 with QTS. Refuses unless check says COMPATIBLE; on
 #                ABI_MATCH only with --accept-abi-match (ask the user first).
+#                --accept-checked-builds: the loader may also load at boot on the kernels in
+#                CHECKED_BUILDS (compared offline; TESTED_BUILDS says which were run since), so
+#                Wi-Fi survives a QTS update to them. The first load on such a kernel is tried
+#                once: unless Wi-Fi then stays connected for 2 minutes, the loader does not load
+#                there again. Ask the user first.
 #   autoload enable [--dir DIR] [--allow-autorun-setting]
 #                Add a boot hook to autorun.sh on the config partition. If the QTS setting
 #                Misc/Autorun is off it is only switched on with --allow-autorun-setting.
@@ -44,6 +49,18 @@ mac80211.ko=44e593f5f8d2428419c99a84a20e73e3
 usbnet.ko=bc4172aa286edb1b5727d5c87d892f89
 mt76-usb.ko=00095b504a2591ea6024c1fd035cd149
 8021q.ko=714fe13afdcfbe064b71d57dd625c3a1'
+# Later QTS kernel builds compared offline with the one above, from the official firmware image
+# (README: "新固件的离线核对", tools/fwcheck.py). check says ABI_MATCH on them until the module has
+# run on them (TESTED_BUILDS). One build per line: uname -v | QTS build | files in
+# /lib/modules/<release>/ with their md5 (all must match, so it is exactly that build). Also
+# requires EXPECT_PLATFORM.
+#   QTS 5.2.11: cfg80211 and mac80211 are built into the kernel now, but are the same code as the
+#   5.2.4 modules; every kernel symbol the module imports is exported; usbnet and 8021q differ only
+#   in compiler-generated local symbol names.
+CHECKED_BUILDS='#1 SMP Sat Nov 14 01:43:37 CST 2026|QTS 5.2.11.3683 build 20261114|usbnet.ko=35e6456618e9183341b7d9a050cee0c4 8021q.ko=be0f77d6dd8855ac2f364fc6a4c05132 mt76-usb.ko=2631d9c8f58a9473dbf84296338b99b7 modules.builtin=abc214292bd2e339f92f6fa2692120fe'
+# CHECKED_BUILDS the module has since run on, Wi-Fi connected and working: uname -v | where, when.
+# check says COMPATIBLE on them (the CHECKED_BUILDS fingerprints must still match).
+TESTED_BUILDS='#1 SMP Sat Nov 14 01:43:37 CST 2026|TS-464C2, 2026-12-09'
 
 USB_VID=0bda
 USB_PID=c832
@@ -117,6 +134,30 @@ abi_diff() {
         [ "$have" = "$sum" ] || echo "$m"
     done
 }
+# prints the QTS build of the CHECKED_BUILDS line that is exactly this kernel; empty = none
+checked_build() {
+    md=/lib/modules/$(uname -r); kv=$(uname -v)
+    echo "$CHECKED_BUILDS" | while IFS='|' read -r ver qts sums; do
+        [ "$ver" = "$kv" ] || continue
+        ok=yes
+        for p in $sums; do
+            [ "$(md5sum "$md/${p%%=*}" 2>/dev/null | awk '{print $1}')" = "${p#*=}" ] || ok=no
+        done
+        [ $ok = yes ] && echo "$qts"
+    done
+}
+# prints where and when the module was run on the kernel with uname -v $1 (TESTED_BUILDS); empty = never
+tested_on() {
+    echo "$TESTED_BUILDS" | while IFS='|' read -r ver where; do
+        [ "$ver" = "$1" ] && echo "$where"
+    done
+}
+# cfg80211 is a module on QTS 5.2.4 and built into the kernel on 5.2.11
+cfg80211_available() {
+    md=/lib/modules/$(uname -r)
+    [ -f "$md/cfg80211.ko" ] || /sbin/lsmod 2>/dev/null | grep -q '^cfg80211 ' ||
+        grep -q '/cfg80211\.ko$' "$md/modules.builtin" 2>/dev/null
+}
 check_dir() {
     case "$1" in
         /share/?*) ;;
@@ -139,6 +180,11 @@ cmd_check() {
     echo "KERNEL_RELEASE=$(uname -r)"
     echo "KERNEL_VERSION=$(uname -v)"
     echo "VERIFIED_ON=$EXPECT_ARCH $EXPECT_PLATFORM $EXPECT_REL $EXPECT_VER"
+    echo "$CHECKED_BUILDS" | while IFS='|' read -r ver qts sums; do
+        [ -n "$ver" ] || continue
+        t=$(tested_on "$ver")
+        echo "CHECKED_OFFLINE=$qts ($ver)${t:+, tested: $t}"
+    done
 
     md5_expect=$(awk '{print $1}' "$MD5_FILE" 2>/dev/null)
     md5_have=$(md5sum "$KO_SRC" 2>/dev/null | awk '{print $1}')
@@ -148,7 +194,7 @@ cmd_check() {
         echo "REPO_FILES=missing_or_corrupt (module md5 '$md5_have', expected '$md5_expect')"; set_verdict REPO_INCOMPLETE
     fi
 
-    kernel=mismatch
+    kernel=mismatch; evidence=""
     if [ "$(uname -m)" = "$EXPECT_ARCH" ] && [ "$(uname -r)" = "$EXPECT_REL" ]; then
         diff=$(abi_diff)
         if [ -z "$diff" ]; then echo "ABI_FINGERPRINT=identical"; else echo "ABI_FINGERPRINT=differs:" $diff; fi
@@ -156,15 +202,29 @@ cmd_check() {
             kernel=exact
         elif [ -z "$diff" ]; then
             kernel=abi_match
+            evidence="cfg80211, mac80211, usbnet, mt76-usb and 8021q are byte-identical to the tested kernel's"
+        elif [ "$(platform)" = "$EXPECT_PLATFORM" ] && qts=$(checked_build) && [ -n "$qts" ]; then
+            t=$(tested_on "$(uname -v)")
+            if [ -n "$t" ]; then
+                kernel=tested
+                evidence="$qts: compared offline with the build kernel, then the module was run on it ($t)"
+            else
+                kernel=abi_match
+                evidence="this exact kernel ($qts) was compared offline with the tested one (machine code of cfg80211/mac80211, exported symbols, stock modules); the module has not run on it yet"
+            fi
         fi
     else
         echo "ABI_FINGERPRINT=not_checked (kernel release or arch differs)"
     fi
     echo "KERNEL=$kernel"
+    case $kernel in
+        tested) echo "TESTED_ON=$evidence" ;;
+        abi_match) echo "ABI_EVIDENCE=$evidence" ;;
+    esac
     [ $kernel = mismatch ] && set_verdict KERNEL_MISMATCH
 
     missing=""
-    [ -f "/lib/modules/$(uname -r)/cfg80211.ko" ] || /sbin/lsmod 2>/dev/null | grep -q '^cfg80211 ' || missing="$missing cfg80211"
+    cfg80211_available || missing="$missing cfg80211"
     [ -x "$QSH" ] || missing="$missing qsh"
     [ -x /sbin/hal_dev_pos ] || missing="$missing hal_dev_pos"
     if [ -z "$missing" ]; then echo "QTS_COMPONENTS=ok"; else echo "QTS_COMPONENTS=missing:$missing"; set_verdict QTS_MISSING_COMPONENTS; fi
@@ -192,11 +252,12 @@ cmd_check() {
 
 # ---------------------------------------------------------------- install
 cmd_install() {
-    dir=""; accept_abi=no
+    dir=""; accept_abi=no; also=""
     while [ $# -gt 0 ]; do
         case "$1" in
             --dir) dir=${2:-}; shift 2 ;;
             --accept-abi-match) accept_abi=yes; shift ;;
+            --accept-checked-builds) also=$(echo "$CHECKED_BUILDS" | tr '\n' ';'); shift ;;
             *) die "unknown option $1" ;;
         esac
     done
@@ -207,7 +268,7 @@ cmd_install() {
         ABI_MATCH)
             if [ "$accept_abi" != yes ]; then
                 echo "$out"
-                die "ABI_MATCH: this QTS build was not tested, but its kernel looks identical. Explain this to the user; re-run with --accept-abi-match only if they agree"
+                die "ABI_MATCH: the module was not tested on this QTS build, but its kernel fits (see ABI_EVIDENCE). Explain this to the user; re-run with --accept-abi-match only if they agree"
             fi ;;
         *) echo "$out"; die "compatibility check says $v - nothing was installed" ;;
     esac
@@ -219,6 +280,7 @@ cmd_install() {
     if [ -n "$DRYRUN" ]; then
         echo "DRYRUN: mkdir -p $dir/logs; cp module/8852cu.ko $dir/"
         echo "DRYRUN: write $dir/load-8852cu.sh (W=$dir, EXPECT_VER=$(uname -v))"
+        [ -n "$also" ] && echo "$also" | tr ';' '\n' | awk -F'|' 'NF >= 2 {print "DRYRUN: loader also loads on " $2 " (" $1 "), first time as a single try"}'
         echo "DRYRUN: sh $dir/load-8852cu.sh"
         echo "RESULT=DRYRUN"; return 0
     fi
@@ -230,10 +292,13 @@ cmd_install() {
     case "$um" in auto|0|1) ;; *) um="" ;; esac
     p5=$(sed -n 's/^PREFER_5G=//p' "$dir/load-8852cu.sh" 2>/dev/null)
     case "$p5" in 0|1) ;; *) p5="" ;; esac
-    # Pin the loader to this exact kernel: after a QTS update it refuses to load until checked again.
-    awk -v w="$dir" -v ver="$(uname -v)" -v um="$um" -v p5="$p5" '
+    # Pin the loader to this exact kernel: after a QTS update it refuses to load until checked again,
+    # except on the CHECKED_BUILDS kernels if --accept-checked-builds was given.
+    ALSO="$also" awk -v w="$dir" -v ver="$(uname -v)" -v um="$um" -v p5="$p5" -v plat="$EXPECT_PLATFORM" '
         /^W=/ {print "W=" w; next}
         /^EXPECT_VER=/ {print "EXPECT_VER='\''" ver "'\''"; next}
+        /^ALSO_ACCEPT=/ {print "ALSO_ACCEPT='\''" ENVIRON["ALSO"] "'\''"; next}
+        /^EXPECT_PLATFORM=/ {print "EXPECT_PLATFORM='\''" plat "'\''"; next}
         /^USB_MODE=/ && um != "" {print "USB_MODE=" um; next}
         /^PREFER_5G=/ && p5 != "" {print "PREFER_5G=" p5; next}
         {print}' "$LOADER_SRC" > "$dir/load-8852cu.sh.new" || die "cannot write loader"
@@ -241,6 +306,8 @@ cmd_install() {
     chmod +x "$dir/load-8852cu.sh.new" && mv "$dir/load-8852cu.sh.new" "$dir/load-8852cu.sh" || die "cannot write loader"
     case "$um" in 0|1) echo "USB_MODE=$um (kept from the previous install)" ;; esac
     case "$p5" in 0) echo "PREFER_5G=0 (kept from the previous install)" ;; esac
+    rm -f "$dir/logs/untested-kernel"   # a new install is a new decision about untested kernels
+    [ -n "$also" ] && echo "$also" | tr ';' '\n' | awk -F'|' 'NF >= 2 {print "ALSO_LOADS_ON=" $2 " (checked offline; the first load there on this NAS is a single try)"}'
 
     echo "LOADING=running $dir/load-8852cu.sh (can take a few minutes if QTS NetworkService is busy)"
     log=$dir/logs/boot-load.log
@@ -379,6 +446,11 @@ cmd_status() {
     [ -n "$dir" ] || dir=$(default_dir)
     echo "INSTALL_DIR=$dir"
     if [ -f "$dir/8852cu.ko" ] && [ -f "$dir/load-8852cu.sh" ]; then echo "INSTALLED_FILES=yes"; else echo "INSTALLED_FILES=no"; fi
+    ev=$(sed -n "s/^EXPECT_VER='\(.*\)'$/\1/p" "$dir/load-8852cu.sh" 2>/dev/null)
+    [ -n "$ev" ] && echo "LOADER_KERNEL=$ev (running: $(uname -v))"
+    sed -n "s/^ALSO_ACCEPT='\(.*\)'$/\1/p" "$dir/load-8852cu.sh" 2>/dev/null | tr ';' '\n' |
+        awk -F'|' 'NF >= 2 {print "ALSO_LOADS_ON=" $2 " (" $1 ")"}'
+    [ -f "$dir/logs/untested-kernel" ] && echo "UNTESTED_KERNEL_STATE=$(cat "$dir/logs/untested-kernel") (trying = first load started; ok = Wi-Fi stayed connected)"
     if module_loaded; then echo "MODULE_LOADED=yes"; else echo "MODULE_LOADED=no"; fi
     if [ -d /sys/class/net/wlan0 ]; then
         echo "WLAN0=present $(ip -br addr show wlan0 2>/dev/null | awk '{$1 = ""; print}')"
@@ -405,6 +477,8 @@ cmd_status() {
         elif grep -q 'load-8852cu.sh' "$AR"; then echo "AUTORUN_HOOK=yes (added by hand)"
         else echo "AUTORUN_HOOK=no"
         fi
+        # which loader the hook starts: re-install into that folder (--dir) after a QTS update
+        [ -f "$AR" ] && grep -o '/share/[A-Za-z0-9._/-]*/load-8852cu\.sh' "$AR" | sort -u | sed 's/^/AUTORUN_HOOK_LOADER=/'
         close_autorun
     fi
     echo "CFG80211_SME_WARNINGS_SINCE_BOOT=$(dmesg 2>/dev/null | grep -c 'sme.c:757') (one per Wi-Fi connect is expected and harmless)"

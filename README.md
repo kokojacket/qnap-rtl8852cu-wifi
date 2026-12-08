@@ -6,7 +6,7 @@ QTS 本身没有带这类芯片的驱动。插上后控制台只会显示“没�
 
 > **AI agents:** if a user asked you to install this driver on their NAS, read [AGENTS.md](AGENTS.md) ([raw](https://raw.githubusercontent.com/kokojacket/qnap-rtl8852cu-wifi/main/AGENTS.md)) first and follow it. Never load the module unless `sh install.sh check` allows it.
 
-> **English summary.** A hand-built out-of-tree driver ([morrownr/rtl8852cu-20251113](https://github.com/morrownr/rtl8852cu-20251113), Realtek v1.19.22) for QNAP QTS 5.2.x (kernel `5.10.60-qnap`), built against QNAP's GPL kernel source, plus scripts to verify the build, load it at boot, and register `wlan0` with QTS's NetworkService so the adapter shows up in the QTS UI. The prebuilt `module/8852cu.ko` was verified on one exact kernel (TS-464C2 / X86_JASPERLAKE, QTS 5.2.4 build 20250321); `install.sh check` decides whether it fits yours. Other kernels must rebuild using `build-scripts/`. Use at your own risk.
+> **English summary.** A hand-built out-of-tree driver ([morrownr/rtl8852cu-20251113](https://github.com/morrownr/rtl8852cu-20251113), Realtek v1.19.22) for QNAP QTS 5.2.x (kernel `5.10.60-qnap`), built against QNAP's GPL kernel source, plus scripts to verify the build, load it at boot, and register `wlan0` with QTS's NetworkService so the adapter shows up in the QTS UI. The prebuilt `module/8852cu.ko` was verified on one exact kernel (TS-464C2 / X86_JASPERLAKE, QTS 5.2.4 build 20250321); `install.sh check` decides whether it fits yours. QTS 5.2.11.3683 build 20261114 on the same platform was compared offline (`tools/fwcheck.py`: `cfg80211`/`mac80211` are now built in but the same code, every symbol the module imports is exported) and and the module has since run on it (TS-464C2, 2026-12-09: loaded at boot, Wi-Fi 6 on 5 GHz), so `check` says `COMPATIBLE` there. Other kernels must rebuild using `build-scripts/`. Use at your own risk.
 
 ## 让 AI 帮你安装
 
@@ -28,8 +28,8 @@ AI 会按 [AGENTS.md](AGENTS.md) 来做：先检查型号、固件、内核和�
 
 最简单的办法是在 NAS 上运行 `sh install.sh check`（只读，不改任何东西），看最后一行 `VERDICT=`：
 
-- `COMPATIBLE`：和作者的机器内核完全一致，可以直接安装。
-- `ABI_MATCH`：固件版本不同，但内核版本相同，并且 `cfg80211`、`mac80211`、`usbnet`、`mt76-usb`、`8021q` 这五个系统自带模块和作者机器上的逐字节相同，说明内核配置、网络/无线/USB 相关的头文件都没变。大概率能用，但没在这个版本上实际测过，安装时要加 `--accept-abi-match`。
+- `COMPATIBLE`：和作者实测过的内核完全一致（QTS 5.2.4.3079，或 QTS 5.2.11.3683），可以直接安装。
+- `ABI_MATCH`：固件版本不同，但内核对得上，`ABI_EVIDENCE=` 一行写明依据。依据有两种：一是 `cfg80211`、`mac80211`、`usbnet`、`mt76-usb`、`8021q` 这五个系统自带模块和作者机器上的逐字节相同，说明内核配置、网络/无线/USB 相关的头文件都没变；二是这个固件的内核已经离线核对过，写在 `install.sh` 的 `CHECKED_BUILDS` 里，但还没实际跑过（跑通的会写进 `TESTED_BUILDS`，`check` 就直接给 `COMPATIBLE`）。大概率能用，但没在这个版本上实际测过，安装时要加 `--accept-abi-match`。
 - `KERNEL_MISMATCH`：不能用预编译模块，请自己编译（见下文）。
 - 其他结果：没插网卡、不是 root 等，按提示处理。
 
@@ -44,6 +44,8 @@ AI 会按 [AGENTS.md](AGENTS.md) 来做：先检查型号、固件、内核和�
 | `uname -v` | `#1 SMP Fri Mar 21 01:07:02 CST 2025` |
 | 网卡 | `0bda:c832` |
 
+后来又在同一台机器上实测了 QTS 5.2.11.3683 build 20261114（`uname -v` 为 `#1 SMP Sat Nov 14 01:43:37 CST 2026`），见下文“QTS 5.2.11”。
+
 也可以手动检查这几项：
 
 ```sh
@@ -53,7 +55,7 @@ for d in /sys/bus/usb/devices/*; do [ -f $d/idVendor ] && echo "$(cat $d/idVendo
 ```
 
 - **全部一致**：可以直接用预编译模块，按下面的“安装”来做。
-- **任何一项不一致**（其他型号、其他平台、其他固件版本）：先用 `install.sh check` 看是不是 `ABI_MATCH`。不是的话**不要加载预编译模块**。加载和内核不匹配的模块可能让 NAS 死机。请按“给其他型号自己编译”重新编译。
+- **任何一项不一致**（其他型号、其他平台、其他固件版本）：先用 `install.sh check` 看结果是不是 `COMPATIBLE` 或 `ABI_MATCH`。都不是的话**不要加载预编译模块**。加载和内核不匹配的模块可能让 NAS 死机。请按“给其他型号自己编译”重新编译。
 - **网卡 ID 是 `0bda:1a2b`**：这是网卡刚插上时伪装成的光驱模式，QTS 自带的 udev 规则会自动把它切换成网卡模式，稍等一下再看就会变成 `0bda:c832`。
 - 驱动源码还列了别的设备 ID（见驱动仓库里的 [supported-device-IDs](https://github.com/morrownr/rtl8852cu-20251113/blob/main/supported-device-IDs)），但这里只测过 `0bda:c832`。
 
@@ -152,7 +154,65 @@ mount -t ext2 $(/sbin/hal_app --get_boot_pd port_id=0)6 /tmp/config && rm /tmp/c
 
 `load-8852cu.sh` 每次加载前都会核对 `uname -r` 和 `uname -v`。**升级 QTS 后内核一变，脚本就拒绝加载**，只在日志里记一条。Wi‑Fi 会暂时消失，但不会因为模块不匹配让 NAS 死机，也不会开机就反复重启。
 
-升级后下载本仓库最新版，重新运行 `sh install.sh check`：结果是 `COMPATIBLE` 或 `ABI_MATCH` 就重新 `install`（`install.sh` 会把加载脚本锁定到当前内核）；结果是 `KERNEL_MISMATCH` 就只能按下一节重新编译，再修改脚本里的 `EXPECT_VER`。
+升级后下载本仓库最新版，重新运行 `sh install.sh check`：结果是 `COMPATIBLE` 或 `ABI_MATCH` 就重新 `install`（`install.sh` 会把加载脚本锁定到当前内核）；结果是 `KERNEL_MISMATCH` 就只能按“给其他型号自己编译”重新编译，再修改脚本里的 `EXPECT_VER`。
+
+重新安装要装到开机钩子启动的那个目录，否则开机时跑的还是旧的加载脚本。`sh install.sh status` 里的 `AUTORUN_HOOK_LOADER=` 就是这个路径，不是默认目录时用 `--dir` 指定，例如手动安装的：`sh install.sh install --dir /share/CACHEDEV1_DATA/rtl8852cu-build`。
+
+## QTS 5.2.11
+
+QTS 5.2.11.3683 build 20261114（TS-X64 固件，平台 `X86_JASPERLAKE`）换了内核的编译版本（`uname -v` 是 `#1 SMP Sat Nov 14 01:43:37 CST 2026`），把 `cfg80211`、`mac80211` 从单独的模块改成编进内核，还加了威联通移植的 rtw89 驱动。五个指纹模块因此对不上，原来的办法判断不了。作者用官方固件做了离线核对（工具见下一节）：
+
+- **无线核心代码没变**：5.2.4 的 `cfg80211.ko` 里 587 个函数（24 字节以上）有 585 个在 5.2.11 的内核里逐字节相同，比较时只跳过链接时才填的地址。结构体字段的偏移量写在机器码里，布局要是变了，这里会大面积对不上。`mac80211` 是 1069 个里 1068 个相同。对不上的三个函数（`regulatory_init`、`reg_query_database`、`ieee80211_init_rate_ctrl_alg`）在源码里本来就按“做成模块”还是“编进内核”走不同分支（`#ifdef MODULE`、`THIS_MODULE`）。
+- **驱动要用的东西都在**：`8852cu.ko` 调用的 200 个内核函数，5.2.11 的内核全部导出。
+- **其他模块大多没变**：两个版本共有的 293 个模块里，34 个完全相同；197 个只有编译器给局部符号编的号不同（例如 `__msg.55367` 变成 `__msg.55374`），机器码相同，其中包括大量使用网络和 USB 数据结构的 `usbnet`、`8021q`；32 个有其他差异，主要是 Wi‑Fi 驱动的依赖列表里去掉了 `cfg80211`/`mac80211`；30 个大小变了，是正常的驱动更新（r8152、igc、ipv6、nfsd 等）。
+- **QTS 这边用到的东西都在**：登记网卡的 `connect_wireless` 没变；`hal_dev_pos --scan_wifi` 还在；`qsh`、`wpa_cli` 完全相同；`wpa_supplicant` 还是 v2.10，仍然用 `-D wext` 启动；把网卡从光驱模式切换过来的 udev 规则（`0bda:1a2b`）也还在。
+
+**2026-12-09 实测可用。**作者的 TS-464C2 用下面“升级前就装好”的办法从 5.2.4 升级到 5.2.11，重启后驱动自动加载，Wi‑Fi 自动连上（5 GHz、160 MHz、Wi‑Fi 6），`dmesg` 里只有每次连接一条的 `sme.c:757` 警告（见“已知问题”），和 5.2.4 上一样。所以在这个固件上 `install.sh check` 给 `COMPATIBLE`（`KERNEL=tested`），直接 `install` 即可。加载脚本里的 `cfg80211` 已改成编进内核时不再单独加载。实测只在这一台机器上做过。
+
+**也可以升级前就装好。**还在 5.2.4 时加 `--accept-checked-builds` 重新安装，加载脚本除了当前内核，也接受 `install.sh` 里离线核对过的内核（`check` 输出里的 `CHECKED_OFFLINE=`）。升级重启后它会自动加载，不用再手动安装：
+
+```sh
+sh install.sh install --accept-checked-builds          # 手动安装的加上 --dir /share/CACHEDEV1_DATA/rtl8852cu-build
+sh install.sh status                                   # 应看到 ALSO_LOADS_ON=QTS 5.2.11.3683 build 20261114 …
+```
+
+- 加载前，脚本会重新核对内核版本字符串、平台和那几个文件的 md5，和 `check` 的标准一样。
+- 新内核上的第一次加载只试一次：加载前先往磁盘上记一笔 `trying`，Wi‑Fi 连上并保持 2 分钟后改成 `ok`。如果加载时死机、卡住，或者 15 分钟内 Wi‑Fi 没能连续连上 2 分钟，下次开机就不再加载，日志里会有 `NOT loading` 一行，所以不会反复死机重启。想再试一次，重新运行 `install` 即可。
+- `status` 里的 `UNTESTED_KERNEL_STATE=` 显示这一步的状态。
+- 升级时最好插着网线，万一 Wi‑Fi 没起来，还能从有线口登录。
+
+5.2.11 自带的 rtw89 不能代替这个驱动：它的 USB 部分只支持 8852BU/8851BU，主线 Linux 6.19 为 RTL8852CU 加的那组改动（`rtw89_core`、`rtw89_usb`、`rtw89_8852c` 里的 USB 部分）它都没有。
+
+### 新固件的离线核对
+
+升级前想知道新固件能不能用，可以在还没升级的 NAS 上核对，中途最多占用 1 GB 左右空间。`tools/fwcheck.py` 用 NAS 自带的 Python 2.7 就能跑，也能在电脑上用 Python 3 跑。
+
+```sh
+R=<本仓库在 NAS 上的路径>
+D=/share/CACHEDEV1_DATA/fw-check && mkdir -p $D && cd $D
+# 1. 下载官方固件 ZIP（在威联通官网下载中心找你型号的地址），这是 TS-X64 的 5.2.11
+curl -fL -o fw.zip https://download.qnap.com.cn/Storage/TS-X64/TS-X64_20261114-5.2.11.3683.zip
+unzip -o fw.zip && rm fw.zip
+# 2. 用 NAS 自带的 PC1 解密，再解包内核和 initrd（模块在 initrd 里）
+/sbin/PC1 d QNAPNASVERSION4 *.img fw.tgz fw.sig
+mkdir -p x initrd && tar -xzf fw.tgz -C x && rm -f fw.tgz *.img
+(cd initrd && lzma -dc ../x/initrd.boot | cpio -id)
+# 3. 核对
+P=/usr/local/bin/python
+$P $R/tools/fwcheck.py vmlinux x/bzImage vmlinux
+strings vmlinux | grep -m1 'Linux version'          # 末尾就是新内核的 uname -v
+$P $R/tools/fwcheck.py moddiff /lib/modules/$(uname -r) initrd/lib/modules/$(uname -r)
+$P $R/tools/fwcheck.py builtin /lib/modules/$(uname -r)/cfg80211.ko vmlinux   # cfg80211 编进内核时
+$P $R/tools/fwcheck.py exports vmlinux $R/module/8852cu.ko
+cd / && rm -rf $D
+```
+
+怎么看结果：
+
+- `moddiff` 里五个指纹模块（`cfg80211.ko`、`mac80211.ko`、`usbnet.ko`、`mt76-usb.ko`、`8021q.ko`）都是 `identical`：`check` 自己就会给 `ABI_MATCH`，不用再做别的。
+- 模块编进了内核：`builtin` 应该几乎全部找到，找不到的每一个都要能用 `#ifdef MODULE` 或 `THIS_MODULE` 解释；`exports` 不能有缺失；常用网络和 USB 模块（`usbnet`、`8021q`）应该是 `identical` 或 `local_names`。
+- 都满足的话，可以把这个内核加进 `install.sh` 的 `CHECKED_BUILDS`：`uname -v`、固件版本，以及新固件 `initrd/lib/modules/<release>/` 里 `usbnet.ko`、`8021q.ko`、`mt76-usb.ko`、`modules.builtin` 的 md5。平台必须和 `EXPECT_PLATFORM` 相同。升级后实际跑通了，再把它的 `uname -v` 加进 `TESTED_BUILDS`，`check` 就会给 `COMPATIBLE`。
+- 这样核对只能说明编译出来的代码和导出的接口一致，不能代替实际加载测试。有任何解释不了的差异，就按下一节重新编译。
 
 ## 给其他型号自己编译
 

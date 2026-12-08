@@ -2,13 +2,24 @@
 # Boot-time loader for the hand-built RTL8852CU (0bda:c832) USB Wi-Fi driver.
 # Called from /tmp/config/autorun.sh (config partition /dev/mmcblk0p6).
 # DRYRUN=1 sh load-8852cu.sh   -> only print/log what would be done.
+# sh load-8852cu.sh check-kernel -> only say whether it would load on the running kernel.
 # sh load-8852cu.sh band-watch -> the 5 GHz watcher (see PREFER_5G); this script starts it itself.
+# sh load-8852cu.sh confirm-kernel -> marks an ALSO_ACCEPT kernel as working on this NAS; started by this script.
 W=/share/CACHEDEV1_DATA/rtl8852cu-build
 LOG=$W/logs/boot-load.log
 KO=$W/8852cu.ko
 # Only load on the exact kernel this module was built and verified for.
 EXPECT_REL='5.10.60-qnap'
 EXPECT_VER='#1 SMP Fri Mar 21 01:07:02 CST 2025'
+# Other kernel builds this loader may load on, so Wi-Fi survives a QTS update to them. Written by
+# `install.sh install --accept-checked-builds` from CHECKED_BUILDS in install.sh (compared offline;
+# TESTED_BUILDS there says which were run since): entries separated by ';', each
+# "uname -v|QTS build|file=md5 ..." for files in /lib/modules/<release>/, and only on EXPECT_PLATFORM.
+# Not run on this NAS yet, so it tries once: unless Wi-Fi then stays connected for 2 minutes (crash,
+# hang, no connection), it does not load there again.
+ALSO_ACCEPT=''
+EXPECT_PLATFORM='X86_JASPERLAKE'
+TRY_FILE=$W/logs/untested-kernel   # "trying <uname -v>" or "ok <uname -v>"
 QSH=/usr/local/sbin/qsh
 # USB 3: the adapter powers up in USB 2 mode (480M); the driver can switch it to USB 3 when it loads.
 #   auto = switch if the adapter's port has a USB 3 half (sysfs port/peer), 1 = always try, 0 = never.
@@ -137,12 +148,61 @@ start_band_watch() {
 }
 [ "$1" = band-watch ] && { band_watch; exit 0; }
 
+# ---- which kernels ------------------------------------------------------------------------------
+# QTS build of the ALSO_ACCEPT entry that is exactly the running kernel; empty = none
+also_accepted() {
+    [ "$(awk -F' = ' '/^Platform =/ {print $2; exit}' /etc/platform.conf 2>/dev/null)" = "$EXPECT_PLATFORM" ] || return 0
+    md=/lib/modules/$(uname -r); kv=$(uname -v)
+    echo "$ALSO_ACCEPT" | tr ';' '\n' | while IFS='|' read -r ver qts sums; do
+        [ -n "$ver" ] && [ "$ver" = "$kv" ] || continue
+        ok=yes
+        for p in $sums; do
+            [ "$(md5sum "$md/${p%%=*}" 2>/dev/null | awk '{print $1}')" = "${p#*=}" ] || ok=no
+        done
+        [ $ok = yes ] && echo "$qts"
+    done
+}
+# Exits unless the module may be loaded on the running kernel. UNTESTED = QTS build if the kernel is
+# an ALSO_ACCEPT one and this is the first attempt there on this NAS, else empty.
+kernel_gate() {
+    UNTESTED=""; kv=$(uname -v)
+    [ "$(uname -r)" = "$EXPECT_REL" ] && [ "$kv" = "$EXPECT_VER" ] && return 0
+    q=""; [ "$(uname -r)" = "$EXPECT_REL" ] && q=$(also_accepted)
+    if [ -z "$q" ]; then
+        log "kernel changed: $(uname -r) $kv -- NOT loading 8852cu. Rebuild/recheck the driver first."
+        exit 1
+    fi
+    st=$(cat $TRY_FILE 2>/dev/null)
+    if [ "$st" = "ok $kv" ]; then
+        log "kernel: $q, checked offline; the module worked on it on this NAS before"
+    elif [ "$st" = "trying $kv" ] && ! /sbin/lsmod | grep -q '^8852cu '; then
+        log "kernel: $q -- the first attempt on this kernel did not end with Wi-Fi connected (crash, hang or no connection). NOT loading 8852cu again; re-run 'sh install.sh install' to try again"
+        exit 1
+    else
+        UNTESTED=$q
+        log "kernel: $q, checked offline, not run on this NAS yet -- trying once"
+    fi
+}
+# Runs in the background after the first load on an ALSO_ACCEPT kernel: Wi-Fi connected for 2 minutes = working.
+confirm_kernel() {
+    kv=$(uname -v); n=0; t=0
+    while [ $t -lt 900 ]; do
+        sleep 10; t=$((t + 10))
+        if /sbin/lsmod | grep -q '^8852cu ' && [ "$(wpa_val wpa_state)" = COMPLETED ]; then n=$((n + 1)); else n=0; fi
+        if [ $n -ge 12 ]; then
+            echo "ok $kv" > $TRY_FILE; sync
+            log "kernel check: Wi-Fi stayed connected for 2 minutes on this kernel; it loads at boot from now on"
+            return 0
+        fi
+    done
+    log "kernel check: Wi-Fi was not connected for 2 minutes in a row within 15 minutes; it will NOT load on this kernel at the next boot (re-run 'sh install.sh install' to try again)"
+}
+[ "$1" = confirm-kernel ] && { confirm_kernel; exit 0; }
+[ "$1" = check-kernel ] && { DRYRUN=1; kernel_gate; log "would load 8852cu on this kernel${UNTESTED:+ (first attempt on this NAS, a single try)}"; exit 0; }
+
 # ---- load ---------------------------------------------------------------------------------------
 log "---- start${DRYRUN:+ (DRYRUN)} uptime=$(cut -d' ' -f1 /proc/uptime)s"
-if [ "$(uname -r)" != "$EXPECT_REL" ] || [ "$(uname -v)" != "$EXPECT_VER" ]; then
-    log "kernel changed: $(uname -r) $(uname -v) -- NOT loading 8852cu. Rebuild/recheck the driver first."
-    exit 1
-fi
+kernel_gate
 [ -f "$KO" ] || { log "module file $KO missing"; exit 1; }
 
 if /sbin/lsmod | grep -q '^8852cu '; then
@@ -158,7 +218,12 @@ else
     if [ -n "$DRYRUN" ]; then
         log "would run: insmod $KO rtw_switch_usb_mode=$m"
     else
-        /sbin/lsmod | grep -q '^cfg80211 ' || /sbin/insmod /lib/modules/5.10.60-qnap/cfg80211.ko
+        # cfg80211: a module on QTS 5.2.4, built into the kernel on 5.2.11 (nothing to load there)
+        md=/lib/modules/$(uname -r)
+        /sbin/lsmod | grep -q '^cfg80211 ' || grep -q '/cfg80211\.ko$' $md/modules.builtin 2>/dev/null ||
+            /sbin/insmod $md/cfg80211.ko
+        # on disk before insmod: if the kernel crashes now, the next boot sees it and does not retry
+        [ -n "$UNTESTED" ] && { echo "trying $(uname -v)" > $TRY_FILE; sync; }
         if /sbin/insmod $KO rtw_switch_usb_mode=$m; then log "insmod 8852cu ok"; else log "insmod 8852cu FAILED"; exit 1; fi
         # The switch already happened inside insmod. Turn it off so that if USB 3 does not come up and
         # the adapter returns as USB 2, the driver does not switch it again (and again).
@@ -197,4 +262,8 @@ else
     log "autoconnect: $($QSH NetworkService.wlan.sta.autoconnect ifname=wlan0 2>&1)"
 fi
 start_band_watch
+if [ -n "$UNTESTED" ]; then
+    /bin/setsid /bin/sh $W/load-8852cu.sh confirm-kernel < /dev/null > /dev/null 2>&1 &
+    log "kernel: $UNTESTED is marked as working once Wi-Fi stays connected for 2 minutes"
+fi
 log "done"

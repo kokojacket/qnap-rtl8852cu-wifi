@@ -65,8 +65,8 @@ It prints `KEY=VALUE` lines and ends with `VERDICT=…`. Show the user the impor
 
 | VERDICT | Meaning | What to do |
 |---|---|---|
-| `COMPATIBLE` | Same kernel the module was built and tested on (QTS 5.2.4.3079 build 20250321, X86_JASPERLAKE). | Go to step 3. |
-| `ABI_MATCH` | Different QTS build, but the kernel release is the same and five stock kernel modules (`cfg80211`, `mac80211`, `usbnet`, `mt76-usb`, `8021q`) are byte-identical to the tested kernel's. That means the same kernel config and the same headers for networking, wireless and USB. Very likely to work, but not tested on this build. | Explain this to the user in plain words, including the small risk (worst case the driver fails to load or the NAS needs a reboot). Only if they agree: `sh install.sh install --accept-abi-match`. |
+| `COMPATIBLE` | A kernel the module was tested on: the one it was built on (QTS 5.2.4.3079 build 20250321, X86_JASPERLAKE, `KERNEL=exact`), or a later build that was compared offline and then run (`KERNEL=tested`, `TESTED_ON=` says which): QTS 5.2.11.3683 build 20261114 on X86_JASPERLAKE, tested on a TS-464C2. | Go to step 3. |
+| `ABI_MATCH` | Different QTS build whose kernel fits, but the module was not run on it. `ABI_EVIDENCE=` says why. Either five stock kernel modules (`cfg80211`, `mac80211`, `usbnet`, `mt76-usb`, `8021q`) are byte-identical to the tested kernel's (the same kernel config and headers for networking, wireless and USB), or this exact kernel build is listed in `install.sh` (`CHECKED_BUILDS`) as compared offline and the module has not run on it yet. Very likely to work, but not tested on this build. | Explain this to the user in plain words, including the small risk (worst case the driver fails to load or the NAS needs a reboot). Only if they agree: `sh install.sh install --accept-abi-match`. If the NAS is reachable only over this Wi‑Fi, ask the user to plug in a network cable first. |
 | `KERNEL_MISMATCH` | Other kernel or other platform. | **Stop. Do not load the module.** Tell the user the prebuilt driver doesn't fit. Offer the rebuild route (see "Rebuilding" below) only as a larger, optional project. |
 | `NO_ADAPTER` | No `0bda:c832` device on USB. | Ask the user to plug the adapter in, then run `check` again. The `USB_DEVICE=` lines list what is plugged in. If it shows a different Realtek ID, it is not supported by this repo. |
 | `ADAPTER_IN_CDROM_MODE` | Adapter is still in its virtual CD-ROM mode (`0bda:1a2b`). QTS's udev rules switch it to Wi‑Fi mode on their own. | Wait 30 s and run `check` again. If it stays, ask the user to replug it. |
@@ -129,6 +129,19 @@ an `ip_address` and `WIFI_BAND=` (band, channel, width). Don't reboot to test un
 minutes after boot (it waits for QTS NetworkService), and `LAST_LOADER_RUN=` lines in `status`
 show how it went.
 
+## Before a QTS update (optional, ask first)
+
+`check` lists the QTS builds compared offline as `CHECKED_OFFLINE=`. If the user wants to update to
+one of them and keep Wi‑Fi without a manual step afterwards, tell them whether the module has run on
+that build (`, tested: …` at the end of the line; QTS 5.2.11.3683 was tested on a TS-464C2) or was
+only compared offline (then explain it as for `ABI_MATCH`). Only if they agree, re-install with `--accept-checked-builds`,
+into the folder the boot hook starts (`--dir`, see `AUTORUN_HOOK_LOADER=` in `status`).
+`status` then shows `ALSO_LOADS_ON=`. After the update the loader loads the module at boot. The
+first load on that kernel is a single try: if Wi‑Fi does not then stay connected for 2 minutes
+(crash, hang, no connection), it does not load there again (`UNTESTED_KERNEL_STATE=trying …`, and a
+`NOT loading` line in the loader log). If the NAS is reachable only over this Wi‑Fi, ask the user
+to plug in a network cable for the update.
+
 ## Normal things that look like errors
 
 - `dmesg` shows a cfg80211 `WARNING … net/wireless/sme.c:757 __cfg80211_connect_result` once per
@@ -168,7 +181,9 @@ show how it went.
   check `wpa_cli -i wlan0 status` and the QTS system log.
 - Wi‑Fi gone after a QTS update: expected. The loader refuses a kernel it was not installed for and
   writes `kernel changed … NOT loading` in `<install dir>/logs/boot-load.log`. Download the latest
-  version of this repository and run `check` again; follow its verdict.
+  version of this repository and run `check` again; follow its verdict. Install into the folder the
+  boot hook starts (`AUTORUN_HOOK_LOADER=` in `status`; pass it with `--dir` if it is not the default),
+  or the hook keeps starting the old loader.
 
 ## Uninstall (ask first)
 
